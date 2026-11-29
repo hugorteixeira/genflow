@@ -184,6 +184,8 @@ gen_validate_structure <- function(document, require_output = .gen_default("gen_
   if (!is.logical(check_capabilities) || length(check_capabilities)!=1L || is.na(check_capabilities))
     return(list(valid=FALSE,errors=list(.gen_issue("invalid_policy","/check_capabilities",gen_error_message("invalid_policy"))),document=NULL,ports=list(),order=list(),pending=list()))
   parsed <- if (.gen_scalar(document)) tryCatch(gen_parse_json(document),error=function(e)NULL) else document
+  if (.gen_object(parsed) && identical(parsed$format,"genflow-storyboard"))
+    return(gen_compile_storyboard(parsed,check_capabilities,purpose))
   if (.gen_object(parsed) && "format" %in% names(parsed)) return(.gen_validate_definition_bundle(parsed,require_output,check_capabilities,purpose))
   if (.gen_object(parsed) && is.list(parsed$nodes) && any(vapply(parsed$nodes,function(n) .gen_object(n) && "type" %in% names(n),logical(1)))) {
     bundle <- list(format="genflow-studio-definition",schema_version=1L,

@@ -121,7 +121,7 @@ gen_validate_agent_definition <- function(body, check_capabilities = TRUE, purpo
   add <- function(code,path,message,id=NULL) errors[[length(errors)+1L]] <<- .gen_issue(code,path,message,id)
   object <- list(type="object"); text <- list(type="string")
   errors <- .gen_definition_shape(body,list(schema_version=list(type="integer",enum=list(1L)),
-    nodes=list(type="array",items=object),ui=object),c("schema_version","nodes"))
+    nodes=list(type="array",items=object),ui=object,storyboard=object),c("schema_version","nodes"))
   finish <- function(report=list(ports=list(),order=list(),pending=list())) {
     report$errors <- c(errors,report$errors); report$valid <- !length(report$errors); report$document <- body
     report$requirements <- c(requirements,report$requirements); report$ready <- report$valid && !length(report$requirements)

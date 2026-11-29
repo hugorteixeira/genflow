@@ -1,3 +1,11 @@
+# genflow 0.0.34
+
+- `gen_compile_storyboard()` converts a versioned cast, shot list, camera and
+  performance directions, timed dialogue, music and effects into a workflow.
+  `gen_storyboard_schema()` provides the JSON Schema for authors and LLMs.
+  `gen_storyboard_source()` exports the source again with editorial adjustments
+  and content hashes. Validation and materialization accept the same document.
+
 # genflow 0.0.32
 
 - Added model discovery by operation and input role, multimodal text attachments, and Gemini and OpenRouter media adapters.

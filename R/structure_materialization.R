@@ -8,7 +8,7 @@
 #' are preserved; the report's graph metadata contains effective defaults.
 #' No operation is executed
 #' and no definitions, files or database records are created.
-#' @param document A Studio workflow body or complete definition bundle, as a
+#' @param document A canonical audiovisual storyboard, Studio workflow body or complete definition bundle, as a
 #'   parsed list or JSON string. Compact `block/args` graphs are not accepted.
 #' @param prefix Optional namespace, containing letters, digits and underscores
 #'   and starting with a letter. Empty preserves identifiers.
@@ -33,6 +33,7 @@ gen_materialize_structure <- function(document, prefix = .gen_default("gen_mater
   checked <- gen_validate_structure(document,check_capabilities=check_capabilities,purpose=purpose)
   if (!checked$valid) return(checked)
   value <- if (.gen_scalar(document)) gen_parse_json(document) else document
+  if (identical(value$format,"genflow-storyboard")) value <- checked$document
   bundled <- identical(value$format,"genflow-studio-definition")
   body <- if (bundled) value$root$body else value
   fail <- function(code,path,message) {
@@ -54,9 +55,22 @@ gen_materialize_structure <- function(document, prefix = .gen_default("gen_mater
   body$nodes <- body$nodes[ids %in% selected]
   namespace <- function(key) if (nzchar(prefix)) paste0(prefix,"_",key) else key
   node_map <- stats::setNames(lapply(ids[ids %in% selected],namespace),ids[ids %in% selected])
+  if (nzchar(prefix) || !setequal(selected,ids)) body$storyboard <- NULL
+  if (!is.null(body$ui$scene_order)) body$ui$scene_order <- node_map[[body$ui$scene_order]]
   input_map <- list()
   body$nodes <- lapply(body$nodes,function(n) {
     n$id <- node_map[[n$id]]
+    if (!is.null(n$ui$plan_owner$scene)) {
+      owner <- node_map[[n$ui$plan_owner$scene]]
+      if (is.null(owner)) n$ui$plan_owner <- NULL else n$ui$plan_owner$scene <- owner
+    }
+    if (length(n$ui$plan_views)) n$ui$plan_views <- lapply(n$ui$plan_views,function(view) {
+      if (!length(view$positions)) return(view)
+      keys <- intersect(names(view$positions),c(names(node_map),"@out"))
+      view$positions <- view$positions[keys]
+      names(view$positions) <- vapply(keys,function(k) node_map[[k]] %||% k,character(1))
+      view
+    })
     if (length(n$inputs)) n$inputs <- lapply(n$inputs,function(ref) { ref$node <- node_map[[ref$node]]; ref })
     if (n$type=="input") {
       input_map[[n$config$key]] <<- namespace(n$config$key)

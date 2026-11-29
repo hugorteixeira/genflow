@@ -216,6 +216,7 @@
     "invalid_contract_catalog": {"message": "O catálogo de contratos instalado contém um arquivo inválido ou identificadores repetidos.", "category": "schema", "hint": "Confira a instalação e os contratos da biblioteca."},
     "invalid_contract_reference": {"message": "Informe um identificador de peça e uma versão inteira maior que zero.", "category": "validation"},
     "invalid_document": {"message": "Informe um objeto de workflow válido.", "category": "workflow"},
+    "invalid_storyboard": {"message": "{reason}", "fallback": "Confira o storyboard de produção.", "category": "workflow"},
     "invalid_enum": {"message": "Escolha um dos valores permitidos pelo contrato.", "category": "validation"},
     "invalid_id": {"message": "O identificador da peça é inválido. Use um nome único no formato permitido.", "category": "workflow"},
     "invalid_interface": {"message": "A interface do subworkflow é inválida.", "category": "workflow"},

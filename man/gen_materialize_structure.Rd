@@ -13,7 +13,7 @@ gen_materialize_structure(
 )
 }
 \arguments{
-\item{document}{A Studio workflow body or complete definition bundle, as a
+\item{document}{A canonical audiovisual storyboard, Studio workflow body or complete definition bundle, as a
 parsed list or JSON string. Compact \code{block/args} graphs are not accepted.}
 
 \item{prefix}{Optional namespace, containing letters, digits and underscores
