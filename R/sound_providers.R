@@ -50,6 +50,13 @@
     record(receipt)
     return(receipt)
   }
+  if (a$service == "local-native") {
+    receipt$base_url <- NULL
+    receipt$source <- .gen_native_sound_generate(a, budget)
+    receipt$state <- "generated"
+    record(receipt)
+    return(receipt)
+  }
   if (a$service=="acestep") {
     body <- list(prompt=a$prompt,lyrics=if (a$instrumental) "[Instrumental]" else a$lyrics,
       model=a$model,audio_duration=a$duration_seconds,audio_format=a$format,

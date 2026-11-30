@@ -78,7 +78,8 @@
             "eleven_text_to_sound_v3"
           ],
           "values": {
-            "elevenlabs": "eleven_text_to_sound_v3"
+            "elevenlabs": "eleven_text_to_sound_v3",
+            "local-native": "moss-soundeffect-v2.0"
           }
         },
         "x-owner": "runtime"

@@ -48,19 +48,20 @@ gen_block_contracts <- function(block = NULL, version = NULL) {
     catalog <- lapply(files, function(path) tryCatch(jsonlite::parse_json(paste(readLines(path, warn = FALSE), collapse = "\n"), simplifyVector = FALSE),
       error=function(e) .gen_validation_stop(list(.gen_issue("invalid_contract_catalog","")),basename(dirname(path)))))
     keys <- vapply(catalog, function(x) paste0(x$id, "@", x$version), character(1))
-    if (!length(keys) || anyDuplicated(vapply(catalog, `[[`, character(1), "id"))) .gen_validation_stop(list(.gen_issue("invalid_contract_catalog","")))
+    if (!length(keys) || anyDuplicated(keys)) .gen_validation_stop(list(.gen_issue("invalid_contract_catalog","")))
     for (entry in catalog) {
       checked <- gen_check_schema(entry$arguments)
       if (!checked$valid) .gen_validation_stop(checked$errors,entry$id)
     }
     .gen_contract_cache$catalog <- stats::setNames(catalog, keys)
-    .gen_contract_cache$current <- stats::setNames(catalog, vapply(catalog, `[[`, character(1), "id"))
+    .gen_contract_cache$current <- lapply(split(catalog, vapply(catalog, `[[`, character(1), "id")), function(entries)
+      entries[[which.max(vapply(entries, `[[`, numeric(1), "version"))]])
   }
   if (is.null(block)) return(.gen_contract_cache$catalog)
   if (!.gen_scalar(block) || !is.null(version) && (!is.numeric(version) || length(version) != 1L ||
       !is.finite(version) || version < 1 || version != floor(version)))
     .gen_validation_stop(list(.gen_issue("invalid_contract_reference","/contract_version")))
-  result <- .gen_contract_cache$current[[block]]
+  result <- if (is.null(version)) .gen_contract_cache$current[[block]] else .gen_contract_cache$catalog[[paste0(block,"@",version)]]
   if (is.null(result) || !is.null(version) && result$version != version) .gen_validation_stop(list(.gen_issue("unknown_contract","/contract_version")),block)
   result
 }
@@ -297,6 +298,7 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
     routes <- gen_model_routes(args$service,args$model)
     strict <- block=="gen_video" || (length(routes) && args$service %in% c("fal","replicate") && block %in% c("gen_img","gen_tts","gen_stt")) || any(roles %in% c("context_video","context_audio","pdf")) ||
       (args$service %in% c("openrouter","gemini") && (block %in% c("gen_music","gen_img","gen_tts") || length(routes) && block=="gen_txt"))
+    if (args$service == "local-native" && block %in% c("gen_sfx", "gen_music")) strict <- TRUE
     if(strict) {
       match <- gen_model_match(args$service,args$model,contract$studio$id,roles,complete=bindings_known)
       if(!match$compatible) add("model",match$reason,"unsupported_model_inputs")
@@ -311,6 +313,7 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
   if (block %in% c("json.get","list.split") && usable("pointer") && .gen_scalar(args$pointer)) {
     if (nzchar(args$pointer) && (!startsWith(args$pointer,"/") || grepl("~([^01]|$)",args$pointer,perl=TRUE))) add("pointer",gen_error_message("invalid_pointer"))
   }
+  if (!length(errors) && block=="subtitles") errors <- .gen_subtitle_errors(args$cues)
   if (!length(errors) && block %in% c("scene","subworkflow")) {
     field <- if (block=="scene") "document" else "scene_edit"
     doc <- args[[field]]

@@ -40,7 +40,7 @@ gen_sfx(prompt, ...)
 
 \item{label}{Optional filename label.}
 
-\item{service}{Provider: elevenlabs.}
+\item{service}{Provider: elevenlabs or local-native (MOSS-SoundEffect v2.0 or Stable Audio 3 Medium).}
 
 \item{model}{Provider model ID. Defaults come from the versioned contract.}
 

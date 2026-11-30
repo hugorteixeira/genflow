@@ -1,0 +1,88 @@
+{
+  "id": "video.render",
+  "version": 1,
+  "kind": "workflow",
+  "arguments": {
+    "type": "object",
+    "properties": {
+      "format": {
+        "type": "string",
+        "enum": [
+          "mp4",
+          "mkv",
+          "webm",
+          "mov"
+        ],
+        "default": "mp4",
+        "title": "Formato do vídeo",
+        "x-ui": {
+          "enum_labels": {
+            "mp4": "MP4 (H.264 + AAC)",
+            "mkv": "MKV (H.264 + AAC)",
+            "webm": "WebM (VP9 + Opus)",
+            "mov": "MOV (H.264 + AAC)"
+          }
+        }
+      },
+      "resolution": {
+        "type": "string",
+        "enum": [
+          "scene",
+          "480p",
+          "720p",
+          "1080p",
+          "vertical_720p",
+          "vertical_1080p"
+        ],
+        "default": "scene",
+        "title": "Resolução",
+        "x-ui": {
+          "enum_labels": {
+            "scene": "Usar resolução das cenas",
+            "480p": "480p (854×480 · 16:9)",
+            "720p": "720p HD (1280×720 · 16:9)",
+            "1080p": "1080p Full HD (1920×1080 · 16:9)",
+            "vertical_720p": "720p Vertical (720×1280 · 9:16)",
+            "vertical_1080p": "1080p Vertical (1080×1920 · 9:16)"
+          }
+        }
+      },
+      "fps": {
+        "type": "integer",
+        "enum": [
+          24,
+          25,
+          30,
+          60
+        ],
+        "default": 24,
+        "title": "Quadros por segundo"
+      },
+      "quality": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "standard",
+          "high"
+        ],
+        "default": "standard",
+        "title": "Qualidade",
+        "x-ui": {
+          "enum_labels": {
+            "draft": "Rascunho (mais rápido)",
+            "standard": "Padrão",
+            "high": "Alta"
+          }
+        }
+      },
+      "burn_subtitles": {
+        "type": "boolean",
+        "default": true,
+        "title": "Incluir legendas no vídeo"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "port_rule": "video.render"
+}

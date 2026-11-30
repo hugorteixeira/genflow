@@ -61,6 +61,16 @@
       if(grepl("lyria-3-clip", args$model %||% "",fixed=TRUE)) fixed("duration_seconds",list(30),"sound_duration_unsupported")
     }
     if (service == "acestep") put("duration_seconds", list(minimum = 10), "sound_duration_unsupported")
+    if (service == "local-native") {
+      fixed("base_url", list(NULL), "sound_base_url_invalid")
+      fixed("loop", list(FALSE), "invalid_combination")
+      fixed("prompt_influence", list(0.3), "invalid_combination")
+      if (identical(args$model, "stable-audio-3-medium")) {
+        fixed("instrumental", list(TRUE), "invalid_combination")
+        fixed("lyrics", list(NULL), "invalid_combination")
+        if (block == "gen_music") put("duration_seconds", list(maximum = 380), "sound_duration_unsupported")
+      }
+    }
   }
   rules
 }

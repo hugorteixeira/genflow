@@ -3637,7 +3637,7 @@ server <- function(input, output, session) {
       as.character(adapter %||% "ollama")[1],
       ollama = "Ollama",
       llamacpp = "llama.cpp",
-      `local-native` = "Native speech",
+      `local-native` = "Native audio",
       `local-openai` = "STT server",
       "local adapter"
     )

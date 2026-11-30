@@ -1650,6 +1650,7 @@
   }
 
   file_path <- file.path(directory, "local-native.csv")
+  output_df <- rbind(output_df, .gen_native_sound_catalog(installed_only = TRUE))
   tryCatch(
     utils::write.table(
       output_df,

@@ -9,6 +9,25 @@ storyboard_fixture <- function() {
         fim_ms=7300L,volume_pct=25L,recorte_ms=1000L,fade_in_ms=1700L,fade_out_ms=200L)))))
 }
 
+test_that("native music and repeated effects derive source lengths from cue timing", {
+  s <- storyboard_fixture()
+  s$perfis <- list(musica = list(servico = "local-native", modelo = "stable-audio-3-medium"),
+    efeito = list(servico = "local-native", modelo = "moss-soundeffect-v2.0"))
+  s$cenas[[1]]$musicas[[1]] <- list(id = "m", nome = "Intro", direcao = "Flauta",
+    inicio_ms = 200L, fim_ms = 800L)
+  s$cenas[[1]]$efeitos <- list(list(id = "asas", nome = "Asas", direcao = "Bird wings",
+    entradas = list(list(id = "a", inicio_ms = 0L, fim_ms = 300L),
+      list(id = "b", inicio_ms = 4100L, fim_ms = 5250L, recorte_ms = 80L))))
+  result <- gen_compile_storyboard(s)
+  expect_true(result$valid)
+  ai <- function(kind) Filter(function(n) identical(n$config$content_type, kind),
+    result$document$root$body$nodes)[[1L]]$config$ai
+  expect_equal(ai("music")$parameters$duration_seconds, 3)
+  expect_equal(ai("sfx")$parameters$duration_seconds, 1.3)
+  expect_identical(ai("sfx")$model, "moss-soundeffect-v2.0")
+  expect_equal(gen_storyboard_source(result$document), s)
+})
+
 test_that("the portable storyboard builds one voice and one score across cuts", {
   s <- storyboard_fixture()
   r <- gen_compile_storyboard(s)

@@ -8,7 +8,7 @@
 #' @param add Optional text appended to the prompt.
 #' @param directory Output directory; defaults to the configured audio directory.
 #' @param label Optional filename label.
-#' @param service Provider: elevenlabs.
+#' @param service Provider: elevenlabs or local-native (MOSS-SoundEffect v2.0 or Stable Audio 3 Medium).
 #' @param model Provider model ID. Defaults come from the versioned contract.
 #' @param duration_seconds Requested duration in seconds. NULL for SFX lets the provider choose.
 #' @param format Requested audio container/codec. Actual format is detected from bytes.
@@ -79,7 +79,8 @@ gen_sfx.genflow_agent <- function(prompt, ...) {
 #' @param add Optional text appended to the prompt.
 #' @param directory Output directory; defaults to the configured audio directory.
 #' @param label Optional filename label.
-#' @param service Provider: elevenlabs or acestep (ACE-Step 1.5 REST).
+#' @param service Provider: elevenlabs, acestep (REST), gemini, openrouter or local-native.
+#'   Native music uses the audio.cpp CLI with ACE-Step 1.5 Turbo, YuE2-3B or Stable Audio 3 Medium.
 #' @param model Provider model ID. Defaults come from the versioned contract.
 #' @param duration_seconds Requested duration in seconds. NULL for SFX lets the provider choose.
 #' @param format Requested audio container/codec. Actual format is detected from bytes.
@@ -152,8 +153,10 @@ gen_music.genflow_agent <- function(prompt, ...) {
   if (!checked$valid) .gen_validation_stop(checked$errors,paste0("gen_",kind))
   args <- checked$args; args$kind <- kind
   .gen_sound_tools()
-  args$base_url <- .gen_sound_base_url(args$service,args$base_url)
-  .gen_sound_headers(args$service)
+  if (args$service != "local-native") {
+    args$base_url <- .gen_sound_base_url(args$service,args$base_url)
+    .gen_sound_headers(args$service)
+  }
   result <- .gen_sound_run(args,list(label=args$label,service=args$service,model=args$model,
     prompt_usado=args$prompt,content_type="audio",sound_kind=kind),args$directory,args$persist,.gen_sound_budget(args$timeout_api))
   if (args$persist && Sys.getenv("genflow_SKIP_PERSIST_LOG","0")!="1") try(.persist_stats_row(list(

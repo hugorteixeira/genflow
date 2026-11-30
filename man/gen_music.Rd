@@ -42,7 +42,8 @@ gen_music(prompt, ...)
 
 \item{label}{Optional filename label.}
 
-\item{service}{Provider: elevenlabs or acestep (ACE-Step 1.5 REST).}
+\item{service}{Provider: elevenlabs, acestep (REST), gemini, openrouter or local-native.
+Native music uses the audio.cpp CLI with ACE-Step 1.5 Turbo, YuE2-3B or Stable Audio 3 Medium.}
 
 \item{model}{Provider model ID. Defaults come from the versioned contract.}
 

@@ -39,12 +39,15 @@ gen_storyboard_schema <- function() {
   occurrence <- object(c(list(id=id),time,mix),c("id","inicio_ms","fim_ms"))
   effect <- object(list(id=id,nome=title,direcao=text,arquivo_aprovado=id,entradas=array(occurrence,1)),
                    c("id","nome","direcao","entradas"))
-  scene <- object(list(id=id,titulo=title,cenario=text,luz=text,planos=array(shot,1),
+  subtitle <- gen_block_contracts("subtitles",1L)$arguments$properties
+  track <- object(list(estilo=subtitle$style, personagens=array(object(list(quem=id,cor=subtitle$cues$items$properties$color))),
+                       trechos=subtitle$cues),character())
+  scene <- object(list(id=id,titulo=title,cenario=text,luz=text,planos=array(shot,1),faixa_legendas=track,
                        falas=array(speech),musicas=array(music),efeitos=array(effect)),c("id","titulo","planos"))
   profiles <- object(stats::setNames(rep(list(profile),5L),c("imagem","video","voz","musica","efeito")),character())
   object(list(format=enum("genflow-storyboard"),schema_version=list(type="integer",enum=list(1L)),
               titulo=title,estilo=text,quadro=object(list(largura=integer(1,16384),altura=integer(1,16384))),
-              legendas=list(type="boolean"),elenco=array(cast),perfis=profiles,arquivos=array(asset),
+              legendas=list(type="boolean"),faixa_legendas=object(track$properties[c("estilo","personagens")],character()),elenco=array(cast),perfis=profiles,arquivos=array(asset),
               cenas=array(scene,1,64),edicoes=list(type="object")),
          c("format","schema_version","titulo","cenas"))
 }
@@ -139,6 +142,30 @@ gen_storyboard_schema <- function() {
   events(s$cenas,"/cenas",function(scene,scpath) {
     scene_id <- .gen_sb_key("cena",scene$id)
     nodes <- list(); inputs <- list(); parts <- list()
+    # A scene can inherit the episode style and palette while declaring its own cues.
+    track <- scene$faixa_legendas %||% s$faixa_legendas
+    if (!is.null(scene$faixa_legendas) && !is.null(s$faixa_legendas)) {
+      track$estilo <- utils::modifyList(s$faixa_legendas$estilo %||% list(),track$estilo %||% list())
+      track$personagens <- c(s$faixa_legendas$personagens,track$personagens)
+    }
+    managed <- !is.null(track)
+    cues <- list(); texts <- list(); colors <- list(); voices <- list()
+    for (entry in track$personagens) {
+      actor(entry$quem,scpath); colors[[entry$quem]] <- entry$cor
+    }
+    subtitle <- function(f,who,key,plan=NULL) {
+      if (!managed) return()
+      voices[[key]] <<- list(id=f$id,plan=plan,start=(if (is.null(plan)) 0 else begin[[plan]])+f$inicio_ms,
+                            end=(if (is.null(plan)) 0 else begin[[plan]])+f$fim_ms,trim=f$recorte_ms %||% 0L)
+      if (!is.null(track$trechos)) return()
+      text_id <- gsub("-","_",.gen_sb_key("texto",key),fixed=TRUE)
+      nodes[[text_id]] <<- .gen_sb_node(text_id,"content",paste("Fala de",who$nome),list(content_type="text",source="inline",text=f$texto))
+      texts[[text_id]] <<- .gen_sb_ref(text_id)
+      cue <- list(id=key,speaker=who$nome,input=text_id,start_ms=f$inicio_ms,end_ms=f$fim_ms,voice=key,voice_start_ms=f$recorte_ms %||% 0L)
+      if (!is.null(plan)) cue$plan <- plan
+      if (!is.null(colors[[f$quem]])) cue$color <- colors[[f$quem]]
+      cues[[length(cues)+1L]] <<- cue
+    }
     shots <- unique_ids(scene$planos,paste0(scpath,"/planos"))
     end <- cumsum(vapply(shots,function(p) as.double(p$duracao_ms),numeric(1)))
     if (max(end)>.Machine$integer.max) fail(scpath,"Duração da cena acima do limite em milissegundos.")
@@ -176,7 +203,9 @@ gen_storyboard_schema <- function() {
         elements[[key]] <<- layer(key,who$nome,"voice",f$inicio_ms,f$fim_ms-f$inicio_ms,
           f$recorte_ms %||% 0L,f$volume_pct %||% 100L,take(f$arquivo_aprovado,"audio",at),cue=f)
         prompt <<- c(prompt,line(f,paste(who$nome,f$texto,f$interpretacao)))
-        if (isTRUE(s$legendas)) captions[[key]] <<- text_layer(.gen_sb_key("legenda",scene$id,p$id,f$id),
+        if (managed) elements[[key]]$speech_id <<- key
+        subtitle(f,who,key,p$id)
+        if (!managed && isTRUE(s$legendas)) captions[[key]] <<- text_layer(.gen_sb_key("legenda",scene$id,p$id,f$id),
           f$texto,"caption",f$inicio_ms,f$fim_ms)
       })
       for (f in scene$falas) {
@@ -221,6 +250,7 @@ gen_storyboard_schema <- function() {
         offset <- a-event$inicio_ms
         e <- layer(slot,name,role,a-begin[[p]],b-a,(event$recorte_ms %||% 0)+offset,event$volume_pct %||% 100L,
                    asset,offset,event$fim_ms-b,event)
+        if (managed && role=="voice") e$speech_id <- key
         parts[[p]]$elements <<- c(parts[[p]]$elements,list(e))
         if (!is.null(caption)) parts[[p]]$elements <<- c(parts[[p]]$elements,
           list(text_layer(.gen_sb_key("legenda",slot),caption,"caption",e$start_ms,e$start_ms+e$duration_ms)))
@@ -229,20 +259,31 @@ gen_storyboard_schema <- function() {
     events(scene$falas,paste0(scpath,"/falas"),function(f,path) {
       who <- cast[[f$quem]]; key <- .gen_sb_key("fala",scene$id,f$id)
       nodes[[key]] <<- voice_node(key,f,who)
+      subtitle(f,who,key)
       distribute(f,key,f$id,who$nome,"voice",take(f$arquivo_aprovado,"audio",path),path,
-                 if (isTRUE(s$legendas)) f$texto)
+                 if (!managed && isTRUE(s$legendas)) f$texto)
     })
     unique_ids(scene$musicas,paste0(scpath,"/musicas"))
     events(scene$musicas,paste0(scpath,"/musicas"),function(m,path) {
       clock(m,max(end),path); k <- .gen_sb_key("musica",scene$id,m$id)
+      seconds <- ceiling(((m$recorte_ms %||% 0) + m$fim_ms - m$inicio_ms) / 1000)
+      if (identical(profiles$musica$servico, "local-native"))
+        seconds <- max(gen_block_contracts("gen_music", 2L)$arguments$properties$duration_seconds$minimum, seconds)
       nodes[[k]] <<- generator(k,"music",m$nome,m$direcao,profiles$musica,
-        parameters=list(instrumental=TRUE,duration_seconds=ceiling(((m$recorte_ms %||% 0)+m$fim_ms-m$inicio_ms)/1000)))
+        parameters=list(instrumental=TRUE,duration_seconds=seconds))
       distribute(m,k,m$id,m$nome,"music",take(m$arquivo_aprovado,"audio",path),path)
     })
     unique_ids(scene$efeitos,paste0(scpath,"/efeitos"))
     events(scene$efeitos,paste0(scpath,"/efeitos"),function(e,path) {
       k <- .gen_sb_key("efeito",scene$id,e$id)
-      nodes[[k]] <<- generator(k,"sfx",e$nome,e$direcao,profiles$efeito)
+      parameters <- list()
+      if (identical(profiles$efeito$servico, "local-native")) {
+        # One effect can be reused at different offsets in several shots.
+        spans <- vapply(e$entradas, function(cue) (cue$recorte_ms %||% 0) + cue$fim_ms - cue$inicio_ms, numeric(1))
+        minimum <- gen_block_contracts("gen_sfx", 2L)$arguments$properties$duration_seconds$minimum
+        parameters$duration_seconds <- max(minimum, ceiling(max(spans) / 100) / 10)
+      }
+      nodes[[k]] <<- generator(k,"sfx",e$nome,e$direcao,profiles$efeito,parameters=parameters)
       unique_ids(e$entradas,paste0(path,"/entradas"))
       events(e$entradas,paste0(path,"/entradas"),function(cue,at) {
         distribute(cue,k,.gen_sb_key("uso",e$id,cue$id),e$nome,"sound",take(e$arquivo_aprovado,"audio",path),at)
@@ -251,7 +292,36 @@ gen_storyboard_schema <- function() {
     doc <- list(format="genflow-composition",schema_version=1L,layout="timed",
       canvas=list(width=s$quadro$largura %||% 1920L,height=s$quadro$altura %||% 1080L),
       parts=unname(parts),ignored=list(),order_edited=TRUE)
+    if (managed) {
+      cfg <- list(cues=unname(cues))
+      if (!is.null(track$trechos)) {
+        cfg$cues <- track$trechos
+        for (i in seq_along(cfg$cues)) {
+          cue <- cfg$cues[[i]]
+          if (!is.null(cue$input)) fail(scpath,"Use texto literal nos trechos do roteiro.")
+          if (!is.null(cue$plan) && !cue$plan %in% names(shots)) fail(scpath,"O plano da legenda não existe.")
+          limit <- if (is.null(cue$plan)) max(end) else shots[[cue$plan]]$duracao_ms
+          if (cue$end_ms>limit) fail(scpath,"A legenda excede a duração do plano ou da cena.")
+          if (!is.null(cue$voice)) {
+            ids <- names(Filter(function(v) identical(v$id,cue$voice) && (is.null(v$plan) || identical(v$plan,cue$plan)),voices))
+            key <- if (cue$voice %in% names(voices)) cue$voice else if (length(ids)==1L) ids[[1L]]
+            if (is.null(key)) fail(scpath,"A legenda precisa identificar uma fala da cena ou do plano.")
+            v <- voices[[key]]
+            origin <- if (is.null(cue$plan)) 0 else begin[[cue$plan]]
+            offset <- cue$voice_start_ms %||% (origin+cue$start_ms-v$start+v$trim)
+            if (offset<v$trim || offset+cue$end_ms-cue$start_ms>v$trim+v$end-v$start)
+              fail(scpath,"O trecho de legenda excede o intervalo da voz.")
+            cue$voice <- key; cue$voice_start_ms <- offset; cfg$cues[[i]] <- cue
+          }
+        }
+      }
+      if (length(track$estilo)) cfg$style <- track$estilo
+      track_id <- .gen_sb_key("legendas",scene$id)
+      nodes[[track_id]] <- .gen_sb_node(track_id,"subtitles","Legendas",cfg,texts)
+      inputs$subtitles <- .gen_sb_ref(track_id)
+    }
     nodes[[scene_id]] <- .gen_sb_node(scene_id,"scene",scene$titulo,list(document=doc),inputs)
+    if (managed) nodes[[scene_id]]$contract_version <- 2L
     groups[[scene_id]] <<- nodes
     sequence[[scene_id]] <<- .gen_sb_ref(scene_id)
   })

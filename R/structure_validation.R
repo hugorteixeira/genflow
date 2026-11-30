@@ -93,14 +93,22 @@ gen_block_ports <- function(block, args = list(), inputs = list(), version = NUL
   } else if (block=="list.item") {
     only("list"); source <- need("list","list:*")
     if (!is.null(source)) ports <- list(asset=paste0("asset:",kind(source)))
+  } else if (block=="subtitles") {
+    keys <- unique(unlist(lapply(args$cues,function(cue) if (is.list(cue)) cue$input),use.names=FALSE))
+    only(keys)
+    for (key in keys) need(key,"asset:text")
+    ports <- list(asset="asset:json")
   } else if (block=="scene") {
     if (!is.null(args$document)) {
       invalid <- .gen_scene_errors(args$document,"/args/document")
       if (length(invalid)) return(list(valid=FALSE,errors=invalid,ports=ports,inputs=wanted))
     }
-    for (key in names(inputs)) need(key,"asset:text|asset:image|asset:audio|asset:video")
+    subtitle_port <- if (contract$version>=2L) "subtitles" else character()
+    for (key in subtitle_port) need(key,"asset:json",FALSE)
+    for (key in setdiff(names(inputs),subtitle_port)) need(key,"asset:text|asset:image|asset:audio|asset:video")
     for (part in args$document$parts) for (element in part$elements) {
       if (!is.null(element$input)) {
+        if (element$input %in% subtitle_port) { add(element$input,gen_error_message("scene_document")); next }
         role <- element$role
         expected <- switch(role, character="image", voice="audio", music="audio", sound="audio",
           title="text", caption="text", role)
@@ -113,6 +121,8 @@ gen_block_ports <- function(block, args = list(), inputs = list(), version = NUL
     ports <- list(asset="asset:video")
   } else if (block=="video.join") {
     only("list"); need("list","list:video"); ports <- list(asset="asset:video")
+  } else if (block=="video.render") {
+    only("scenes"); need("scenes","asset:json|list:json"); ports <- list(asset="asset:video")
   } else if (block=="output") {
     if (!length(inputs)) add("",gen_error_message("output_input"),"required_input")
     for (key in names(inputs)) need(key,"asset:*|list:*")
@@ -392,7 +402,8 @@ gen_validate_structure <- function(document, require_output = .gen_default("gen_
           if (is.null(child$scene_inputs)) {
             checked$errors <- c(checked$errors,list(.gen_issue("scene_export","/args/scene_edit")))
           } else {
-            edit <- gen_block_ports("scene",list(document=n$args$scene_edit),child$scene_inputs)
+            version <- if (!is.null(child$scene_inputs$subtitles) && child$scene_inputs$subtitles!="asset:json") 1L else 2L
+            edit <- gen_block_ports("scene",list(document=n$args$scene_edit),child$scene_inputs,version)
             for (e in edit$errors) {
               e$path <- paste0("/args/scene_edit",e$path)
               checked$errors[[length(checked$errors)+1L]] <- e

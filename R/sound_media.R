@@ -70,13 +70,18 @@ gen_audio_recover <- function(result,directory=NULL,persist=TRUE,timeout=600) {
     if (!is.list(result)) .gen_stop("sound_receipt_invalid")
     r <- result$audio_receipt
     text <- list(type="string",pattern="\\S")
-    schema <- list(type="object",required=as.list(c("schema_version","service","kind","model","base_url","state","poll_interval")),
-      properties=list(schema_version=list(type="integer",enum=list(1L)),service=list(type="string",enum=list("elevenlabs","acestep","gemini","openrouter")),
+    schema <- list(type="object",required=as.list(c("schema_version","service","kind","model","state","poll_interval")),
+      properties=list(schema_version=list(type="integer",enum=list(1L)),service=list(type="string",enum=list("elevenlabs","acestep","gemini","openrouter","local-native")),
         kind=list(type="string",enum=list("music","sfx")),model=text,base_url=text,
         state=list(type="string",enum=list("pending","generated")),task_id=text,
         poll_interval=list(type="number",exclusiveMinimum=0,maximum=30),source=list(type="object",required=list("kind","value"),
           properties=list(kind=list(type="string",enum=list("base64","url")),value=text))))
-    if (!gen_validate_schema(r,schema)$valid || !.gen_sound_url_valid(r$base_url) ||
+    native <- is.list(r) && identical(r$service, "local-native")
+    if (!gen_validate_schema(r,schema)$valid ||
+        (!native && !.gen_sound_url_valid(r$base_url)) ||
+        (native && (!is.null(r$base_url) || !identical(r$state, "generated") ||
+          !identical(r$source$kind, "base64") || !.gen_scalar(r$format) ||
+          !r$format %in% c("wav", "mp3", "flac", "aac", "opus"))) ||
         (r$state=="pending" && (r$service!="acestep" || !.gen_scalar(r$task_id))) ||
         (r$state=="generated" && !is.list(r$source))) .gen_stop("sound_receipt_invalid")
     check <- gen_validate_schema(list(persist=persist,timeout=timeout,directory=directory),list(type="object",properties=list(
@@ -99,7 +104,15 @@ gen_audio_recover <- function(result,directory=NULL,persist=TRUE,timeout=600) {
     if (receipt$state=="pending") receipt <- .gen_sound_poll(receipt,budget,record)
     path <- .gen_sound_source_file(receipt$source,receipt,budget)
     # Keep actual bytes before decoding/publication, including an invalid payload.
-    receipt$source <- .gen_sound_file_source(path)
+    if (receipt$service == "local-native") {
+      # Retain the original WAV in the receipt so recovery can retry encoding
+      # or publication without loading the model again.
+      encoded <- .gen_native_sound_encode(path, receipt$format, budget)
+      if (!identical(path, encoded)) unlink(path)
+      path <- encoded
+    } else {
+      receipt$source <- .gen_sound_file_source(path)
+    }
     metadata <- .gen_sound_inspect(path,budget)
     saved <- tryCatch({
       target <- .genflow_media_directory(directory,"audio",persist)

@@ -1,3 +1,12 @@
+# genflow 0.0.36
+
+- Added timed, multi-speaker subtitle tracks and an optional subtitle input on version 2 of the scene block.
+
+# genflow 0.0.35
+
+- Music and sound-effect blocks can run ACE-Step 1.5 Turbo, Stable Audio 3
+  Medium, YuE2-3B and MOSS-SoundEffect v2.0 locally through audio.cpp.
+
 # genflow 0.0.34
 
 - `gen_compile_storyboard()` converts a versioned cast, shot list, camera and

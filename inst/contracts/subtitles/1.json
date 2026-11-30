@@ -1,0 +1,120 @@
+{
+  "id": "subtitles",
+  "version": 1,
+  "kind": "workflow",
+  "arguments": {
+    "type": "object",
+    "properties": {
+      "cues": {
+        "type": "array",
+        "maxItems": 1000,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "speaker": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 180
+            },
+            "plan": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "voice": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "voice_start_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "start_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "end_ms": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000
+            },
+            "input": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+            },
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            }
+          },
+          "required": [
+            "id",
+            "start_ms",
+            "end_ms"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "style": {
+        "type": "object",
+        "properties": {
+          "font": {
+            "type": "string",
+            "enum": [
+              "sans",
+              "serif",
+              "rounded"
+            ],
+            "default": "sans"
+          },
+          "size_pct": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 8,
+            "default": 4.2
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "default": "#FFF9EB"
+          },
+          "background": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "default": "#172335"
+          },
+          "opacity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 86
+          },
+          "show_speaker": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "cues"
+    ],
+    "additionalProperties": false
+  },
+  "port_rule": "subtitles"
+}

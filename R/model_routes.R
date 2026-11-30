@@ -29,6 +29,7 @@
 
 .gen_reviewed_routes <- function(service,model) {
   if (!.gen_scalar(model)) return(list())
+  if (service == "local-native") return(.gen_native_sound_routes(model))
   if(service=="replicate" && model=="openai/whisper")
     return(list(.gen_route("audio.transcribe","audio","text","audio",service,"https://replicate.com/openai/whisper/api/schema")))
   if(service=="replicate" && model=="qwen/qwen3-tts")
@@ -214,7 +215,12 @@ gen_model_match <- function(service,model,operation,inputs=character(),complete=
 gen_model_choices <- function(service,operation,inputs=character(),directory=NULL) {
   if(!.gen_scalar(service)) stop("Select a provider.")
   df <- gen_models(service,directory)
-  if (!service %in% c("openrouter","gemini","replicate","fal")) return(df)
+  native_sound <- service == "local-native" && operation %in% c("audio.music", "audio.sfx")
+  if (native_sound) {
+    sound <- .gen_native_sound_catalog()
+    sound$source_file <- ""
+    df <- rbind(sound, df[!df$model %in% sound$model, , drop = FALSE])
+  } else if (!service %in% c("openrouter","gemini","replicate","fal")) return(df)
   defaults <- gen_block_contracts()
   blocks <- Filter(function(b) identical(b$studio$id,operation),defaults)
   known <- if(length(blocks)) blocks[[1]]$arguments$properties$model[["x-default-by"]]$values[[service]]

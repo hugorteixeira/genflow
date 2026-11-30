@@ -1,0 +1,20 @@
+{
+  "id": "scene",
+  "version": 2,
+  "kind": "workflow",
+  "arguments": {
+    "type": "object",
+    "properties": {
+      "document": {
+        "type": "object",
+        "title": "Planos da cena",
+        "x-ui": {
+          "hidden": true
+        }
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "port_rule": "scene"
+}

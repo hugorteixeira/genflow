@@ -26,6 +26,12 @@
       !integer_in(doc$canvas$height,1,16384) || !array(doc$parts) || !keys(doc$ignored)) {
     issue(path); return(errors)
   }
+  if (!is.null(doc$subtitles)) {
+    cc <- doc$subtitles
+    if (!.gen_object(cc) || !identical(cc$format,"genflow-subtitles") || !integer_in(cc$schema_version,1,1) || !array(cc$cues) ||
+        !gen_validate_call("subtitles",cc[intersect(c("cues","style"),names(cc))],1L)$valid ||
+        any(vapply(cc$cues,function(cue) !is.null(cue$input),logical(1)))) issue(paste0(path,"/subtitles"))
+  }
   seen <- character()
   for (i in seq_along(doc$parts)) {
     p <- doc$parts[[i]]; at <- paste0(path,"/parts/",i-1L)
@@ -46,6 +52,7 @@
           (isTRUE(e$linked) && !key(e[["source"]])) ||
           (e$role %in% c("text","title","caption") && !.gen_scalar(e$text)) ||
           (!is.null(e$input) && (!key(e$input) || nchar(e$input,type="bytes")>64L)) ||
+          (!is.null(e$speech_id) && (e$role!="voice" || !key(e$speech_id))) ||
           (!is.null(e$asset_id) && !key(e$asset_id)) ||
           ((is.null(e$input) || !isTRUE(e$linked)) && is.null(e$asset_id) && !e$role %in% c("text","title","caption"))) issue(ep)
       if (.gen_object(e) && key(e$id)) layers <- c(layers,e$id)

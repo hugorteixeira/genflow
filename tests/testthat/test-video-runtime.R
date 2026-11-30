@@ -120,3 +120,67 @@ test_that('failed video publication retains successful media and its receipt', {
   expect_identical(result$status_api,'ERROR');expect_identical(result$inference_status,'SUCCESS')
   expect_identical(result$persistence$status,'failed');expect_true(file.exists(result$response_value));expect_identical(result$video_receipt$id,'paid-task')
 })
+
+test_that('video.render contract and gen_video_render support multi-scene compositions, subtitles, fades and formats', {
+  expect_true(gen_block_ports('video.render', inputs = list(scenes = 'asset:json'))$valid)
+  expect_true(gen_block_ports('video.render', inputs = list(scenes = 'list:json'))$valid)
+  expect_identical(gen_block_ports('video.render', inputs = list(scenes = 'list:json'))$ports$asset, 'asset:video')
+  expect_false(gen_block_ports('video.render', inputs = list(scenes = 'list:video'))$valid)
+  expect_false(gen_block_ports('video.render', inputs = list(list = 'list:json'))$valid)
+  expect_true(gen_validate_call('video.render', list(format = 'mkv', resolution = '720p', fps = 30L, quality = 'draft', burn_subtitles = FALSE))$valid)
+  expect_false(gen_validate_call('video.render', list(format = 'avi'))$valid)
+
+  f <- video_files()
+  red <- tempfile(fileext = '.png'); on.exit(unlink(red), add = TRUE)
+  processx::run('ffmpeg', c('-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x64', '-frames:v', '1', '-threads', '1', red))
+
+  scene1 <- list(
+    format = 'genflow-composition', schema_version = 1L, layout = 'timed',
+    canvas = list(width = 320L, height = 180L), ignored = list(),
+    subtitles = gen_subtitle_track(list(
+      list(id = 'c1', speaker = 'Narradora', voice = 'voz1', voice_start_ms = 0L, start_ms = 0L, end_ms = 900L, text = 'Olá, jardim encantado!')
+    )),
+    parts = list(
+      list(id = 'p1', name = 'Plano 1', minimum_ms = 0L, ignored = list(), edited = list(), elements = list(
+        list(id = 'img1', role = 'image', name = 'Azul', asset_id = 'img_blue', start_ms = 0L, duration_ms = 1000L, in_ms = 0L, volume = 0L, x = 50L, y = 50L, width = 100L, linked = FALSE, edited = list()),
+        list(id = 'v1', role = 'voice', name = 'Voz', asset_id = 'aud1', speech_id = 'voz1', start_ms = 50L, duration_ms = 900L, in_ms = 0L, volume = 100L, x = 50L, y = 50L, width = 100L, speed_percent = 100L, audio_fades = list(in_ms = 200L, out_ms = 200L), linked = FALSE, edited = list()),
+        list(id = 't1', role = 'title', name = 'Título', text = 'Episódio 1', start_ms = 0L, duration_ms = 800L, in_ms = 0L, volume = 100L, x = 50L, y = 20L, width = 80L, linked = FALSE, edited = list())
+      ))
+    )
+  )
+  scene2 <- list(
+    format = 'genflow-composition', schema_version = 1L, layout = 'timed',
+    canvas = list(width = 320L, height = 180L), ignored = list(),
+    parts = list(
+      list(id = 'p2', name = 'Plano 2', minimum_ms = 0L, ignored = list(), edited = list(), elements = list(
+        list(id = 'img2', role = 'image', name = 'Vermelho', asset_id = 'img_red', start_ms = 0L, duration_ms = 800L, in_ms = 0L, volume = 0L, x = 50L, y = 50L, width = 100L, linked = FALSE, edited = list()),
+        list(id = 'm2', role = 'music', name = 'Música', asset_id = 'aud1', start_ms = 0L, duration_ms = 800L, in_ms = 100L, volume = 30L, x = 50L, y = 50L, width = 100L, speed_percent = 125L, audio_fades = list(in_ms = 400L, out_ms = 400L, in_offset_ms = 100L, out_offset_ms = 50L), linked = FALSE, edited = list())
+      ))
+    )
+  )
+  assets <- list(img_blue = f$image, img_red = red, aud1 = f$audio)
+
+  mp4 <- gen_video_render(list(scene1, scene2), assets = assets, format = 'mp4', resolution = 'scene', fps = 24L, quality = 'draft', burn_subtitles = TRUE, persist = FALSE)
+  expect_identical(mp4$status_api, 'SUCCESS')
+  expect_true(mp4$video$has_audio)
+  expect_identical(mp4$video$width, 320L)
+  expect_identical(mp4$video$height, 180L)
+  expect_equal(mp4$video$duration_seconds, 1.8, tolerance = 0.2)
+  expect_true(endsWith(mp4$response_value, '.mp4'))
+
+  mkv <- gen_video_render(scene2, assets = assets, format = 'mkv', resolution = 'vertical_720p', fps = 25L, quality = 'draft', burn_subtitles = FALSE, persist = FALSE)
+  expect_identical(mkv$status_api, 'SUCCESS')
+  expect_identical(mkv$video$width, 720L)
+  expect_identical(mkv$video$height, 1280L)
+  expect_true(endsWith(mkv$response_value, '.mkv'))
+
+  webm <- gen_video_render(scene2, assets = assets, format = 'webm', resolution = '480p', fps = 24L, quality = 'draft', burn_subtitles = FALSE, persist = FALSE)
+  expect_identical(webm$status_api, 'SUCCESS')
+  expect_identical(webm$video$width, 854L)
+  expect_identical(webm$video$height, 480L)
+  expect_true(endsWith(webm$response_value, '.webm'))
+
+  mov <- gen_video_render(scene2, assets = assets, format = 'mov', resolution = 'scene', fps = 24L, quality = 'draft', burn_subtitles = FALSE, persist = FALSE)
+  expect_identical(mov$status_api, 'SUCCESS')
+  expect_true(endsWith(mov$response_value, '.mov'))
+})

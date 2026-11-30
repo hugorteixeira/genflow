@@ -12,6 +12,21 @@ FAL, Ollama, llama.cpp, native speech engines, and custom OpenAI-compatible
 servers. It also gives you reusable agents, parallel batches, model catalogs,
 structured results, and a Shiny/RStudio management app.
 
+### Storyboard subtitles
+
+Set `faixa_legendas` on a storyboard episode or scene to build a shared, editable subtitle track from its dialogue. Scene speech crosses shot boundaries. Shot speech follows its shot when reordered. Each generated cue connects to a text input and follows the original voice clip through trims. A scene can also supply literal `trechos` with independent times in milliseconds, an optional `plan` and a speaker.
+
+```json
+{
+ "faixa_legendas": {
+  "estilo": {"size_pct": 4.2, "background": "#172335", "opacity": 86},
+  "personagens": [{"quem": "lia", "cor": "#FFB4D4"}]
+ }
+}
+```
+
+The `subtitles@1` block produces portable `genflow-subtitles` JSON. Connect it to the optional `subtitles` input on `scene@2`. Existing `scene@1` definitions and storyboards using only the original boolean `legendas` retain their authored cuts.
+
 <p align="center">
   <a href="#-getting-started">Getting started</a> ·
   <a href="#-everyday-examples">Examples</a> ·
@@ -272,9 +287,33 @@ song <- gen_music("Gentle acoustic folk", instrumental = FALSE,
 # Existing ACE-Step 1.5 REST server. No model installation/loading is performed.
 local_music <- gen_music("Gentle piano", service = "acestep",
                          model = "acestep-v15-turbo", format = "wav")
+
+forest <- gen_sfx("Leaves rustling in a light breeze", service = "local-native",
+                  model = "moss-soundeffect-v2.0", duration_seconds = 3)
+theme <- gen_music("Soft acoustic guitar and flute", service = "local-native",
+                   model = "stable-audio-3-medium", duration_seconds = 12)
 ```
 
-`gen_sfx/1` and `gen_music/1` own defaults and validation, just like the other
+Native sound uses the `audiocpp_cli` executable from [audio.cpp](https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.6).
+Place it on PATH or set `GENFLOW_AUDIOCPP_BIN` for the worker. Hardware
+selection uses `GENFLOW_AUDIOCPP_BACKEND` (for example `vulkan`, `cuda` or `cpu`).
+Put these files under `$XDG_CACHE_HOME/genflow/audio.cpp/models` (on Linux,
+`~/.cache/genflow/audio.cpp/models` by default), or set `GENFLOW_AUDIOCPP_MODELS_DIR`.
+
+| Workflow model | Operation | Required files relative to the models directory |
+| --- | --- | --- |
+| `acestep-v15-turbo` | Music, optionally sung | `ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-q8_0.gguf` |
+| `stable-audio-3-medium` | Instrumental music up to 380 s, effects | `Stable-Audio-3-Medium-GGUF/stable-audio-3-medium-q8_0.gguf` |
+| `yue2-3b` | Music, optionally sung | `Yue2-3B-GGUF/` with the Q8_0 model, F16 VAE and four configuration/tokenizer files in `sidecars/` |
+| `moss-soundeffect-v2.0` | Effects | `MOSS-SoundEffect-v2-GGUF/moss-soundeffect-v2-q8_0.gguf` |
+
+The [audio.cpp model collection](https://huggingface.co/audio-cpp/audio.cpp-gguf)
+and [YuE2 package](https://huggingface.co/audio-cpp/Yue2-3B-GGUF) provide the
+weights. Installation is separate from generation. A native effect with
+unspecified duration targets ten seconds. Native music accepts an optional seed.
+The original WAV is retained in the recovery receipt if encoding or publication fails.
+
+`gen_sfx/2` and `gen_music/2` own defaults and validation, just like the other
 block contracts. They return the common result fields plus `audio` metadata.
 `duration` is elapsed execution time; `audio$duration_seconds` is measured
 media duration, and `audio$requested_duration_seconds` records the request.

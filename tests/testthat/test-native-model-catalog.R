@@ -26,6 +26,7 @@ native_catalog_inventory <- function(managed = c(TRUE, FALSE)) {
 }
 
 test_that("native model updater catalogs only managed cache basenames", {
+  withr::local_envvar(c(GENFLOW_AUDIOCPP_MODELS_DIR = withr::local_tempdir()))
   directory <- tempfile("genflow-native-catalog-")
   dir.create(directory)
   on.exit(unlink(directory, recursive = TRUE), add = TRUE)
@@ -55,6 +56,7 @@ test_that("native model updater catalogs only managed cache basenames", {
 })
 
 test_that("local-native explicitly publishes an empty managed catalog", {
+  withr::local_envvar(c(GENFLOW_AUDIOCPP_MODELS_DIR = withr::local_tempdir()))
   directory <- tempfile("genflow-native-empty-catalog-")
   dir.create(directory)
   on.exit(unlink(directory, recursive = TRUE), add = TRUE)
@@ -98,6 +100,7 @@ test_that("local-native explicitly publishes an empty managed catalog", {
 })
 
 test_that("invalid managed filenames replace stale catalogs with an empty catalog", {
+  withr::local_envvar(c(GENFLOW_AUDIOCPP_MODELS_DIR = withr::local_tempdir()))
   directory <- tempfile("genflow-native-invalid-catalog-")
   dir.create(directory)
   on.exit(unlink(directory, recursive = TRUE), add = TRUE)

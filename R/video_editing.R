@@ -1,6 +1,6 @@
 # Local composition is deterministic; it does not synthesize character motion.
-.gen_video_ffmpeg <- function(args,budget) {
-  x <- processx::run('ffmpeg',c('-v','error','-nostdin','-y',args),timeout=budget(),error_on_status=FALSE)
+.gen_video_ffmpeg <- function(args,budget,wd=NULL) {
+  x <- processx::run('ffmpeg',c('-v','error','-nostdin','-y',args),wd=wd,timeout=budget(),error_on_status=FALSE)
   if(x$status!=0L) stop('Video composition failed: ',substr(x$stderr,1L,1200L),call.=FALSE)
 }
 .gen_video_layout <- function(width,fps) {
@@ -8,10 +8,10 @@
   h <- width*9/16
   paste0('scale=',width,':',h,':force_original_aspect_ratio=decrease,pad=',width,':',h,':(ow-iw)/2:(oh-ih)/2,setsar=1,fps=',fps,',format=yuv420p')
 }
-.gen_video_local_result <- function(path,directory,label,persist,budget) {
-  meta <- .gen_video_probe(path,'video',budget())
+.gen_video_local_result <- function(path,directory,label,persist,budget,extension='mp4') {
+  meta <- .gen_video_probe(path,'video',budget(),formats=extension)
   if(!meta$has_audio) stop('Composed video has no audio.')
-  target <- .genflow_copy_artifact(path,.genflow_media_directory(directory,'videos',persist),label,'ffmpeg','composition','mp4')
+  target <- .genflow_copy_artifact(path,.genflow_media_directory(directory,'videos',persist),label,'ffmpeg','composition',extension)
   .genflow_complete_result(list(status_api='SUCCESS',status_msg='OK',response_value=target,service='ffmpeg',model='composition',video=meta),inference_status='SUCCESS',persistence=.genflow_persistence(target,requested=persist))
 }
 #' Compose a narrated still frame without changing the supplied voice

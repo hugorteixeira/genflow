@@ -43,7 +43,7 @@
   .gen_provider_check(response,expected=if(method=='POST') c(200L,201L,202L) else 200L,stage=if(method=='POST') 'submit' else 'poll')
   .gen_provider_body(response)
 }
-.gen_video_probe <- function(path, kind, timeout=30) {
+.gen_video_probe <- function(path, kind, timeout=30, formats="mp4") {
   info <- file.info(path)
   limit <- if(kind=='image') 10*1024^2 else if(kind=='audio') 100*1024^2 else 512*1024^2
   if (!.gen_scalar(path) || nrow(info)!=1L || is.na(info$size) || info$isdir || info$size<=0 || info$size>limit) stop('Invalid or oversized media file.')
@@ -59,8 +59,13 @@
     if(is.null(fmt)) stop('Unsupported audio format.')
     mime <- .gen_audio_format_content_type(fmt)
   } else {
-    if(!grepl('mp4',data$format$format_name,fixed=TRUE)) stop('Use an MP4 video.')
-    mime <- 'video/mp4'
+    container <- data$format$format_name %||% ''
+    tokens <- unique(c(formats, if ('mkv' %in% formats) 'matroska', if ('webm' %in% formats) 'matroska'))
+    ok <- any(vapply(tokens, function(tok) grepl(tok, container, fixed=TRUE), logical(1)))
+    if (!ok) stop(if (identical(formats, 'mp4')) 'Use an MP4 video.' else 'Unsupported video container.')
+    ext <- tolower(tools::file_ext(path))
+    mime <- switch(ext, mp4='video/mp4', mov='video/quicktime', mkv='video/x-matroska', webm='video/webm',
+      if (grepl('webm', container, fixed=TRUE)) 'video/webm' else if (grepl('matroska', container, fixed=TRUE)) 'video/x-matroska' else 'video/mp4')
   }
   list(duration_seconds=if(length(duration)) duration else NULL,width=streams[[1]]$width,height=streams[[1]]$height,mime=mime,container=data$format$format_name,bytes=unname(info$size),has_audio=any(vapply(data$streams,function(s) identical(s$codec_type,'audio'),logical(1))))
 }
