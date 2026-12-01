@@ -177,14 +177,19 @@ gen_validate_agent_definition <- function(body, check_capabilities = TRUE, purpo
     types <- lapply(n$inputs,function(ref) if (.gen_object(ref) && .gen_scalar(ref$node) && .gen_scalar(ref$port)) report$ports[[ref$node]][[ref$port]] else NULL)
     edit_field <- switch(n$block,scene="document",subworkflow="scene_edit")
     if (!is.null(edit_field) && .gen_object(n$args[[edit_field]]) && !length(.gen_scene_errors(n$args[[edit_field]],""))) {
-      parts <- n$args[[edit_field]]$parts
-      for (j in seq_along(parts)) for (k in seq_along(parts[[j]]$elements)) {
-        layer <- parts[[j]]$elements[[k]]
-        if (is.null(layer$asset_id)) next
+      check_layer_asset <- function(layer, at_path) {
+        if (is.null(layer$asset_id)) return()
         asset <- assets[[layer$asset_id]]
         expected <- switch(layer$role,character="image",voice="audio",music="audio",sound="audio",title="text",caption="text",layer$role)
         if (!is.null(asset) && !identical(asset$kind,expected))
-          add("asset_kind",paste0(path,"/config/",edit_field,"/parts/",j-1L,"/elements/",k-1L,"/asset_id"),gen_error_message("asset_kind"),n$id)
+          add("asset_kind",at_path,gen_error_message("asset_kind"),n$id)
+      }
+      parts <- n$args[[edit_field]]$parts
+      for (j in seq_along(parts)) for (k in seq_along(parts[[j]]$elements)) {
+        check_layer_asset(parts[[j]]$elements[[k]],paste0(path,"/config/",edit_field,"/parts/",j-1L,"/elements/",k-1L,"/asset_id"))
+      }
+      for (k in seq_along(n$args[[edit_field]]$elements)) {
+        check_layer_asset(n$args[[edit_field]]$elements[[k]],paste0(path,"/config/",edit_field,"/elements/",k-1L,"/asset_id"))
       }
     }
     if (n$block %in% c("content","transcribe","text.join","judge")) {

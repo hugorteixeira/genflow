@@ -20,4 +20,15 @@ test_that("scene ports, recipes and per-occurrence asset references travel toget
   expect_equal(mapped$nodes[[2]]$config$document$parts[[1]]$elements[[1]]$asset_id,"file2")
   expect_equal(mapped$nodes[[3]]$config$scene_edit$parts[[1]]$elements[[1]]$asset_id,"file2")
   expect_equal(mapped$nodes[[3]]$config$workflow_id,"group2")
+
+  scene_music <- list(id="bgm",name="Musica",role="music",asset_id="file",input="bgm",source="bgm",
+    linked=TRUE,edited=list(),start_ms=0L,duration_ms=2000L,in_ms=0L,x=50L,y=50L,width=100L,volume=50L)
+  with_scene_tracks <- c(doc,list(elements=list(scene_music)))
+  expect_true(gen_validate_call("scene",list(document=with_scene_tracks))$valid)
+  expect_true(gen_block_ports("scene",list(document=with_scene_tracks),list(picture="asset:image",bgm="asset:audio"))$valid)
+  expect_false(gen_block_ports("scene",list(document=with_scene_tracks),list(picture="asset:image",bgm="asset:image"))$valid)
+  bad_scene_tracks <- with_scene_tracks; bad_scene_tracks$elements[[1]]$volume <- 200L
+  expect_false(gen_validate_call("scene",list(document=bad_scene_tracks))$valid)
+  mapped2 <- gen_remap_definition(list(nodes=list(list(id="s",type="scene",config=list(document=with_scene_tracks)))),"workflow",list(),list(file="file9"))
+  expect_equal(mapped2$nodes[[1]]$config$document$elements[[1]]$asset_id,"file9")
 })

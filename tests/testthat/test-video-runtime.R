@@ -183,4 +183,30 @@ test_that('video.render contract and gen_video_render support multi-scene compos
   mov <- gen_video_render(scene2, assets = assets, format = 'mov', resolution = 'scene', fps = 24L, quality = 'draft', burn_subtitles = FALSE, persist = FALSE)
   expect_identical(mov$status_api, 'SUCCESS')
   expect_true(endsWith(mov$response_value, '.mov'))
+
+  scene_with_tracks <- list(
+    format = 'genflow-composition', schema_version = 1L, layout = 'timed',
+    canvas = list(width = 320L, height = 180L), ignored = list(),
+    subtitles = gen_subtitle_track(list(
+      list(id = 'c_scene', speaker = 'Narradora', voice = 'scene_voice', voice_start_ms = 0L, start_ms = 100L, end_ms = 1100L, text = 'Fala contínua da cena!')
+    )),
+    elements = list(
+      list(id = 'sm', role = 'music', name = 'Trilha cena', asset_id = 'aud1', start_ms = 0L, duration_ms = 1400L, in_ms = 0L, volume = 40L, x = 50L, y = 50L, width = 100L, audio_fades = list(in_ms = 200L, out_ms = 200L), linked = FALSE, edited = list()),
+      list(id = 'sv', role = 'voice', name = 'Voz cena', asset_id = 'aud1', speech_id = 'scene_voice', start_ms = 100L, duration_ms = 1000L, in_ms = 0L, volume = 100L, x = 50L, y = 50L, width = 100L, linked = FALSE, edited = list()),
+      list(id = 'so', role = 'image', name = 'Logo', asset_id = 'img_red', start_ms = 0L, duration_ms = 1200L, in_ms = 0L, volume = 0L, x = 85L, y = 15L, width = 20L, linked = FALSE, edited = list()),
+      list(id = 'st', role = 'title', name = 'Banner', text = 'Cena 1', start_ms = 0L, duration_ms = 1200L, in_ms = 0L, volume = 100L, x = 50L, y = 12L, width = 70L, linked = FALSE, edited = list())
+    ),
+    parts = list(
+      list(id = 'pa', name = 'Plano A', minimum_ms = 0L, ignored = list(), edited = list(), elements = list(
+        list(id = 'ia', role = 'image', name = 'Azul', asset_id = 'img_blue', start_ms = 0L, duration_ms = 600L, in_ms = 0L, volume = 0L, x = 50L, y = 50L, width = 100L, linked = FALSE, edited = list())
+      )),
+      list(id = 'pb', name = 'Plano B', minimum_ms = 0L, ignored = list(), edited = list(), elements = list(
+        list(id = 'ib', role = 'image', name = 'Vermelho', asset_id = 'img_red', start_ms = 0L, duration_ms = 600L, in_ms = 0L, volume = 0L, x = 50L, y = 50L, width = 100L, linked = FALSE, edited = list())
+      ))
+    )
+  )
+  rendered_scene <- gen_video_render(scene_with_tracks, assets = assets, format = 'mp4', resolution = 'scene', fps = 24L, quality = 'draft', burn_subtitles = TRUE, persist = FALSE)
+  expect_identical(rendered_scene$status_api, 'SUCCESS')
+  expect_true(rendered_scene$video$has_audio)
+  expect_equal(rendered_scene$video$duration_seconds, 1.2, tolerance = 0.2)
 })

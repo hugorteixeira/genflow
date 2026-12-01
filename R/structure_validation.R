@@ -106,15 +106,17 @@ gen_block_ports <- function(block, args = list(), inputs = list(), version = NUL
     subtitle_port <- if (contract$version>=2L) "subtitles" else character()
     for (key in subtitle_port) need(key,"asset:json",FALSE)
     for (key in setdiff(names(inputs),subtitle_port)) need(key,"asset:text|asset:image|asset:audio|asset:video")
-    for (part in args$document$parts) for (element in part$elements) {
+    check_element_input <- function(element) {
       if (!is.null(element$input)) {
-        if (element$input %in% subtitle_port) { add(element$input,gen_error_message("scene_document")); next }
+        if (element$input %in% subtitle_port) { add(element$input,gen_error_message("scene_document")); return() }
         role <- element$role
         expected <- switch(role, character="image", voice="audio", music="audio", sound="audio",
           title="text", caption="text", role)
         need(element$input,paste0("asset:",expected))
       }
     }
+    for (part in args$document$parts) for (element in part$elements) check_element_input(element)
+    for (element in args$document$elements) check_element_input(element)
     ports <- list(asset="asset:json")
   } else if (block=="video.compose") {
     only(c("image","audio")); need("image","asset:image"); need("audio","asset:audio")

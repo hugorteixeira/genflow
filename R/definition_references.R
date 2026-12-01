@@ -23,6 +23,12 @@
               paste0(path,field,"/parts/",p-1L,"/elements/",j-1L,"/asset_id"),n)
         }
       }
+      for (j in seq_along(doc$elements)) {
+        layer <- doc$elements[[j]]
+        if (.gen_object(layer) && !is.null(layer$asset_id))
+          doc$elements[[j]]$asset_id <- visit(layer$asset_id,"asset",
+            paste0(path,field,"/elements/",j-1L,"/asset_id"),n)
+      }
       n$config[[field]] <- doc
     }
     value <- function(v,at) {

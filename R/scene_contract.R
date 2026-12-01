@@ -32,16 +32,10 @@
         !gen_validate_call("subtitles",cc[intersect(c("cues","style"),names(cc))],1L)$valid ||
         any(vapply(cc$cues,function(cue) !is.null(cue$input),logical(1)))) issue(paste0(path,"/subtitles"))
   }
-  seen <- character()
-  for (i in seq_along(doc$parts)) {
-    p <- doc$parts[[i]]; at <- paste0(path,"/parts/",i-1L)
-    if (!.gen_object(p) || !key(p$id) || p$id %in% seen || !.gen_scalar(p$name) ||
-        !integer_in(p$minimum_ms,0,.Machine$integer.max) || !array(p$elements) || !keys(p$ignored) || !keys(p$edited)) {
-      issue(at); next
-    }
-    seen <- c(seen,p$id); layers <- character()
-    for (j in seq_along(p$elements)) {
-      e <- p$elements[[j]]; ep <- paste0(at,"/elements/",j-1L)
+  check_elements <- function(elements, base_path) {
+    layers <- character()
+    for (j in seq_along(elements)) {
+      e <- elements[[j]]; ep <- paste0(base_path,"/elements/",j-1L)
       if (!.gen_object(e) || !key(e$id) || e$id %in% layers || !.gen_scalar(e$name) ||
           !.gen_scalar(e$role) || !e$role %in% c("image","character","video","voice","music","sound","text","title","caption") ||
           !integer_in(e$start_ms,0,.Machine$integer.max) || !integer_in(e$duration_ms,1,.Machine$integer.max-as.double(e$start_ms)) ||
@@ -57,6 +51,19 @@
           ((is.null(e$input) || !isTRUE(e$linked)) && is.null(e$asset_id) && !e$role %in% c("text","title","caption"))) issue(ep)
       if (.gen_object(e) && key(e$id)) layers <- c(layers,e$id)
     }
+  }
+  if (!is.null(doc$elements)) {
+    if (!array(doc$elements)) issue(paste0(path,"/elements")) else check_elements(doc$elements, path)
+  }
+  seen <- character()
+  for (i in seq_along(doc$parts)) {
+    p <- doc$parts[[i]]; at <- paste0(path,"/parts/",i-1L)
+    if (!.gen_object(p) || !key(p$id) || p$id %in% seen || !.gen_scalar(p$name) ||
+        !integer_in(p$minimum_ms,0,.Machine$integer.max) || !array(p$elements) || !keys(p$ignored) || !keys(p$edited)) {
+      issue(at); next
+    }
+    seen <- c(seen,p$id)
+    check_elements(p$elements, at)
   }
   errors
 }

@@ -233,6 +233,23 @@
           add_entry(st_base + round((lo - in_ms) / rate), st_base + round((hi - in_ms) / rate))
         }
       }
+      for (layer in doc$elements %||% list()) {
+        if (!identical(layer$role, "voice")) next
+        voice_key <- layer$speech_id %||% layer$input %||% layer$id
+        if (!identical(voice_key, cue$voice)) next
+        rate <- as.double(layer$speed_percent %||% 100) / 100
+        st_base <- as.double(layer$start_ms %||% 0)
+        in_ms <- as.double(layer$in_ms %||% 0)
+        lo <- max(a, in_ms)
+        hi <- min(b, in_ms + as.double(layer$duration_ms) * rate)
+        seg_st <- st_base + round((lo - in_ms) / rate)
+        seg_en <- min(total, st_base + round((hi - in_ms) / rate))
+        if (!is.null(shot)) {
+          seg_st <- max(shot$start, seg_st)
+          seg_en <- min(shot$start + shot$duration, seg_en)
+        }
+        add_entry(seg_st, seg_en)
+      }
     }
   }
   if (!length(entries)) return(list())
@@ -296,38 +313,46 @@
     add_dialogue(layer, start_ms, end_ms, "Default", tags, .gen_ass_rect_path(w, h, r))
   }
 
+  emit_text_overlay <- function(e, base_offset, max_end, base_layer) {
+    if (!identical(e$role, "title") && !identical(e$role, "caption") && !identical(e$role, "text")) return()
+    txt <- e$text %||% ""
+    if (!.gen_scalar(txt) || !nzchar(trimws(txt))) return()
+    st <- base_offset + as.double(e$start_ms)
+    en <- min(max_end, st + as.double(e$duration_ms))
+    if (en <= st) return()
+    px <- width * as.double(e$x %||% 50) / 100
+    py <- height * as.double(e$y %||% 50) / 100
+    box_w <- max(60, width * as.double(e$width %||% 90) / 100)
+    fsize <- round(height * if (identical(e$role, "title")) 0.056 else 0.038, 2)
+    raw_lines <- unlist(lapply(strsplit(txt, "\r\n|\r|\n", perl = TRUE)[[1L]], function(line) {
+      if (!nzchar(trimws(line))) "" else .gen_ass_wrap(line, box_w, fsize)
+    }), use.names = FALSE)
+    if (identical(e$role, "caption")) {
+      pad_x <- fsize * 0.45
+      pad_y <- fsize * 0.30
+      text_w <- max(vapply(raw_lines, .gen_ass_measure, numeric(1), size = fsize), fsize * 2)
+      rect_w <- min(box_w, text_w + pad_x * 2)
+      rect_h <- length(raw_lines) * fsize * 1.22 + pad_y * 2
+      add_rect(base_layer, st, en, px - rect_w / 2, py - rect_h / 2, rect_w, rect_h, fsize * 0.16, "#0A0B0D", 77)
+    }
+    bold_tag <- if (identical(e$role, "title")) "\\b1" else "\\b0"
+    tags <- paste0("\\an5\\pos(", round(px, 2), ",", round(py, 2), ")\\fnNoto Sans", bold_tag,
+                   "\\fs", round(fsize * 1.35, 2), "\\1c&HFFFFFF&\\3c&H000000&\\bord2.2\\shad1.5")
+    add_dialogue(base_layer + 1L, st, en, "Overlay", tags, paste(vapply(raw_lines, .gen_ass_escape, character(1)), collapse = "\\N"))
+  }
+
   scene_offset <- 0
   for (doc in scenes) {
     part_offset <- 0
     for (p in doc$parts %||% list()) {
       dur <- .gen_render_part_ms(p)
       for (e in p$elements %||% list()) {
-        if (!identical(e$role, "title") && !identical(e$role, "caption") && !identical(e$role, "text")) next
-        txt <- e$text %||% ""
-        if (!.gen_scalar(txt) || !nzchar(trimws(txt))) next
-        st <- scene_offset + part_offset + as.double(e$start_ms)
-        en <- st + as.double(e$duration_ms)
-        px <- width * as.double(e$x %||% 50) / 100
-        py <- height * as.double(e$y %||% 50) / 100
-        box_w <- max(60, width * as.double(e$width %||% 90) / 100)
-        fsize <- round(height * if (identical(e$role, "title")) 0.056 else 0.038, 2)
-        raw_lines <- unlist(lapply(strsplit(txt, "\r\n|\r|\n", perl = TRUE)[[1L]], function(line) {
-          if (!nzchar(trimws(line))) "" else .gen_ass_wrap(line, box_w, fsize)
-        }), use.names = FALSE)
-        if (identical(e$role, "caption")) {
-          pad_x <- fsize * 0.45
-          pad_y <- fsize * 0.30
-          text_w <- max(vapply(raw_lines, .gen_ass_measure, numeric(1), size = fsize), fsize * 2)
-          rect_w <- min(box_w, text_w + pad_x * 2)
-          rect_h <- length(raw_lines) * fsize * 1.22 + pad_y * 2
-          add_rect(2L, st, en, px - rect_w / 2, py - rect_h / 2, rect_w, rect_h, fsize * 0.16, "#0A0B0D", 77)
-        }
-        bold_tag <- if (identical(e$role, "title")) "\\b1" else "\\b0"
-        tags <- paste0("\\an5\\pos(", round(px, 2), ",", round(py, 2), ")\\fnNoto Sans", bold_tag,
-                       "\\fs", round(fsize * 1.35, 2), "\\1c&HFFFFFF&\\3c&H000000&\\bord2.2\\shad1.5")
-        add_dialogue(3L, st, en, "Overlay", tags, paste(vapply(raw_lines, .gen_ass_escape, character(1)), collapse = "\\N"))
+        emit_text_overlay(e, scene_offset + part_offset, scene_offset + part_offset + dur, 2L)
       }
       part_offset <- part_offset + dur
+    }
+    for (e in doc$elements %||% list()) {
+      emit_text_overlay(e, scene_offset, scene_offset + part_offset, 4L)
     }
 
     if (isTRUE(burn_subtitles) && is.list(doc$subtitles) && identical(doc$subtitles$format, "genflow-subtitles") && length(doc$subtitles$cues)) {
@@ -576,6 +601,139 @@
   out_name
 }
 
+.gen_render_scene_tracks <- function(part_segments, scene_elements, dur_ms, width, height, fps, resolve_asset, probe_cache, scratch, scene_index, budget) {
+  dur_s <- dur_ms / 1000
+  dur_str <- sprintf("%.6f", dur_s)
+
+  list_name <- sprintf("scene-%04d-parts.txt", scene_index)
+  writeLines(sprintf("file '%s'", part_segments), file.path(scratch, list_name), useBytes = TRUE)
+
+  inputs <- c("-f", "concat", "-safe", "1", "-i", list_name)
+  next_idx <- 1L
+  v_filters <- character()
+  a_filters <- character()
+  v_cur <- "0:v"
+  v_step <- 0L
+  a_labels <- character()
+
+  for (e in scene_elements) {
+    role <- e$role %||% ""
+    if (role %in% c("title", "caption", "text")) next
+    start_ms <- as.double(e$start_ms %||% 0)
+    if (start_ms >= dur_ms) next
+    if (is.null(e$asset_id)) stop("Scene element '", e$name %||% e$id, "' has no media asset.", call. = FALSE)
+    media_path <- resolve_asset(e$asset_id)
+    layer_ms <- as.double(e$duration_ms %||% 1)
+    start_s <- start_ms / 1000
+    layer_s <- layer_ms / 1000
+    end_ms <- min(dur_ms, start_ms + layer_ms)
+    end_s <- end_ms / 1000
+    vis_dur_s <- max(0.001, end_s - start_s)
+    in_s <- as.double(e$in_ms %||% 0) / 1000
+    speed <- as.double(e$speed_percent %||% 100) / 100
+    src_dur_s <- layer_s * speed
+
+    if (role %in% c("image", "character", "video")) {
+      idx <- next_idx
+      next_idx <- next_idx + 1L
+      box_w <- max(2L, as.integer(round(width * as.double(e$width %||% 100) / 100)))
+      x_pct <- as.double(e$x %||% 50)
+      y_pct <- as.double(e$y %||% 50)
+      v_step <- v_step + 1L
+      scaled <- paste0("vs", v_step)
+      out_v <- paste0("vc", v_step)
+      enable_expr <- if (end_ms >= dur_ms - 1) sprintf("gte(t,%.6f)", start_s) else sprintf("gte(t,%.6f)*lt(t,%.6f)", start_s, end_s)
+
+      if (role == "video") {
+        inputs <- c(inputs, "-i", media_path)
+        v_filters <- c(v_filters, sprintf(
+          "[%d:v]trim=start=%.6f:duration=%.6f,setpts=(PTS-STARTPTS)/%.6f+%.6f/TB,fps=%d,scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1,format=rgba[%s]",
+          idx, in_s, src_dur_s, speed, start_s, fps, box_w, height, scaled
+        ))
+        meta <- probe_cache(media_path, "video")
+        if (isTRUE(meta$has_audio) && as.double(e$volume %||% 100) > 0) {
+          al <- paste0("a", length(a_labels) + 1L)
+          chain <- c(
+            "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo",
+            sprintf("atrim=start=%.6f:duration=%.6f", in_s, src_dur_s),
+            "asetpts=PTS-STARTPTS",
+            .gen_render_atempo(speed),
+            .gen_render_audio_gain(e),
+            if (start_ms > 0) sprintf("adelay=%d|%d", as.integer(round(start_ms)), as.integer(round(start_ms))),
+            sprintf("atrim=0:%.6f", dur_s),
+            sprintf("apad=whole_dur=%.6f", dur_s)
+          )
+          a_filters <- c(a_filters, paste0("[", idx, ":a]", paste(chain, collapse = ","), "[", al, "]"))
+          a_labels <- c(a_labels, al)
+        }
+      } else {
+        inputs <- c(inputs, "-loop", "1", "-framerate", as.character(fps), "-t", sprintf("%.6f", vis_dur_s), "-i", media_path)
+        v_filters <- c(v_filters, sprintf(
+          "[%d:v]setpts=PTS-STARTPTS+%.6f/TB,scale=w=%d:h=%d:force_original_aspect_ratio=decrease,setsar=1,format=rgba[%s]",
+          idx, start_s, box_w, height, scaled
+        ))
+      }
+      v_filters <- c(v_filters, sprintf(
+        "[%s][%s]overlay=x='round(W*%.4f/100-w/2)':y='round(H*%.4f/100-h/2)':eof_action=pass:shortest=0:enable='%s'[%s]",
+        v_cur, scaled, x_pct, y_pct, enable_expr, out_v
+      ))
+      v_cur <- out_v
+    } else if (role %in% c("voice", "music", "sound")) {
+      if (as.double(e$volume %||% 100) <= 0) next
+      idx <- next_idx
+      next_idx <- next_idx + 1L
+      inputs <- c(inputs, "-i", media_path)
+      al <- paste0("a", length(a_labels) + 1L)
+      chain <- c(
+        "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo",
+        sprintf("atrim=start=%.6f:duration=%.6f", in_s, src_dur_s),
+        "asetpts=PTS-STARTPTS",
+        .gen_render_atempo(speed),
+        .gen_render_audio_gain(e),
+        if (start_ms > 0) sprintf("adelay=%d|%d", as.integer(round(start_ms)), as.integer(round(start_ms))),
+        sprintf("atrim=0:%.6f", dur_s),
+        sprintf("apad=whole_dur=%.6f", dur_s)
+      )
+      a_filters <- c(a_filters, paste0("[", idx, ":a]", paste(chain, collapse = ","), "[", al, "]"))
+      a_labels <- c(a_labels, al)
+    }
+  }
+
+  if (v_step == 0L && !length(a_labels)) return(part_segments)
+
+  if (v_step > 0L) {
+    v_filters <- c(v_filters, sprintf("[%s]fps=%d,format=yuv420p[vout]", v_cur, fps))
+    v_map <- "[vout]"
+  } else {
+    v_map <- "0:v"
+  }
+  if (length(a_labels)) {
+    mix_in <- paste0("[0:a]", paste0("[", a_labels, "]", collapse = ""))
+    a_filters <- c(a_filters, sprintf(
+      "%samix=inputs=%d:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.98:attack=5:release=50[aout]",
+      mix_in, length(a_labels) + 1L
+    ))
+    a_map <- "[aout]"
+  } else {
+    a_map <- "0:a"
+  }
+
+  filter_graph <- paste(c(v_filters, a_filters), collapse = ";")
+  out_name <- sprintf("scene-%04d.mkv", scene_index)
+  threads <- as.character(max(1L, min(4L, suppressWarnings(parallel::detectCores()) %||% 2L)))
+
+  .gen_video_ffmpeg(c(
+    inputs,
+    "-filter_complex", filter_graph,
+    "-map", v_map, "-map", a_map,
+    "-t", dur_str,
+    "-c:v", if (v_step > 0L) c("libx264", "-preset", "ultrafast", "-crf", "14", "-threads", threads, "-pix_fmt", "yuv420p") else "copy",
+    "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+    out_name
+  ), budget, wd = scratch)
+  out_name
+}
+
 #' Render one or more Genflow scene compositions into a video file
 #'
 #' Renders an ordered list of `genflow-composition` scene documents (images,
@@ -668,11 +826,21 @@ gen_video_render <- function(scenes, assets = list(), format = "mp4", resolution
 
   segment_names <- character()
   part_idx <- 0L
-  for (doc in scenes) {
+  for (si in seq_along(scenes)) {
+    doc <- scenes[[si]]
+    scene_segs <- character()
+    scene_dur_ms <- 0
     for (p in doc$parts %||% list()) {
       part_idx <- part_idx + 1L
-      segment_names[[part_idx]] <- .gen_render_part(p, width, height, fps, resolve_asset, probe_cache, scratch, part_idx, budget)
+      seg <- .gen_render_part(p, width, height, fps, resolve_asset, probe_cache, scratch, part_idx, budget)
+      scene_segs <- c(scene_segs, seg)
+      scene_dur_ms <- scene_dur_ms + .gen_render_part_ms(p)
     }
+    scene_els <- doc$elements %||% list()
+    if (length(scene_els) && length(scene_segs)) {
+      scene_segs <- .gen_render_scene_tracks(scene_segs, scene_els, scene_dur_ms, width, height, fps, resolve_asset, probe_cache, scratch, si, budget)
+    }
+    segment_names <- c(segment_names, scene_segs)
   }
 
   manifest_path <- file.path(scratch, "concat.txt")
