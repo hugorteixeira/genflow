@@ -5,12 +5,32 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 > **Easy generative AI workflows for R.** Generate text, images, transcripts,
-> speech and video with cloud APIs or local models — through one consistent interface.
+> speech, video and 3D models with cloud APIs or local models.
+
+Use `gen_3d("front.png", views = list(left = "left.png", back = "back.png", right = "right.png"))`
+for local TRELLIS. Multiple views require a Vulkan trellis.cpp build with `--view`.
+`gen_3d_models("fal")` lists the supported cloud models. Pass `service = "fal"` and
+the chosen model ID to use the configured `FAL_API_KEY` or `FAL_KEY`. For durable
+jobs, call `gen_3d_submit()` once, then `gen_3d_poll()` and `gen_3d_collect()` with
+the retained receipt. Meshy's optional `rigging = TRUE` requests a humanoid skeleton.
 
 **genflow** connects R to OpenAI, OpenRouter, Gemini, Hugging Face, Replicate,
 FAL, Ollama, llama.cpp, native speech engines, and custom OpenAI-compatible
 servers. It also gives you reusable agents, parallel batches, model catalogs,
 structured results, and a Shiny/RStudio management app.
+
+### Literary screenplays
+
+Use `gen_screenplay_prompt(text, mode = "develop", language = "pt-BR")` for a rough idea or `mode = "preserve"` for a written script. The prompt includes the same schema returned by `gen_screenplay_schema()`. Check the response with `gen_validate_screenplay(response, source_text = text)` before editorial review. Scenes and their elements preserve the order the audience experiences. The screenplay can then be used as the source for a storyboard.
+
+Use `screenplay_extract` for transcription, `screenplay_analyze` for findings, and `screenplay_develop` to apply a review. The development model returns edits by stable scene and element ID. `gen_apply_screenplay_changes()` validates and assembles the complete screenplay.
+
+### From screenplay to storyboard
+
+The production document uses `genflow-storyboard` with `schema_version = 2`. Call `gen_decoupage_prompt(screenplay, "direction")` for the cast, locations, continuity and reveals. Validate the response with `gen_validate_decoupage_stage()`. For each source scene use stages `scene` and `review`, supplying the approved film direction and the previous scene for continuity. Pass the findings to `repair` when needed. Each prompt contains its JSON Schema, an unrelated example and the source material for that request.
+
+Combine the direction and completed scenes with `gen_assemble_storyboard()`. The assembler checks the screenplay digest, source coverage, dialogue, reveal placement and timing. Pass real asset keys and provider profiles through the trusted `production` argument. `gen_compile_storyboard()` creates ordinary media and scene nodes offline. Authoring reports identify missing production settings under `requirements`.
+
 
 ### Storyboard subtitles
 

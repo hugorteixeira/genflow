@@ -1,3 +1,42 @@
+# genflow 0.0.44
+
+- Expose 3D reconstruction to the shared Studio model selector and agent library, with model-specific resolution and rigging controls.
+
+# genflow 0.0.43
+
+- Add `gen_3d()` for local TRELLIS and textured Meshy 7.1 or Hunyuan3D 3.1 Pro jobs on fal. The model block accepts named views, publishes self-contained GLBs and retains API receipts. Meshy can optionally return a humanoid rig.
+- Preserve approved appearance references when compiling a staged shot for an image-to-video model.
+
+# genflow 0.0.42
+
+- Generate textured GLBs from a single image with the standalone Vulkan trellis.cpp runtime and local TRELLIS.2 GGUF weights. Image-to-model blocks can select a view from a character sheet with a pixel crop.
+
+# genflow 0.0.41
+
+- Add reusable GLB models and editable, timed 3D stages with typed frame, video and depth outputs. Storyboard shots share model assets and connect camera guides to supported generation inputs.
+- Add a structured direction prompt, local ComfyUI image-to-model submission and portable model references.
+
+# genflow 0.0.40
+
+- Replace the audiovisual storyboard with version 2. English authoring fields cover stable links to literary elements, screen presence, character scale, continuity, shots, sound and timed performances.
+- Add offline direction, shot planning, review and repair contracts for screenplay adaptations. Structured prompts include the corresponding schema and a worked example. Generated reference images can feed multiple shots and linked scene workflows.
+
+# genflow 0.0.39
+
+- Separate screenplay analysis and development contracts. A review identifies the base screenplay and development applies validated edits by scene and element ID.
+
+# genflow 0.0.38
+
+- Studio definitions and compact graphs share a 10,000-node limit.
+- Screenplay analysis and development offer editorial presets for scene clarity, continuity and character intent, alongside optional author guidance.
+
+# genflow 0.0.37
+
+- Added extraction, scoped editorial reviews and revisions of screenplays as JSON-producing content pieces.
+
+- Added the Genflow Screenplay v1 literary format, an offline authoring prompt,
+  and validation of cast references, stable IDs and source line ranges.
+
 # genflow 0.0.36
 
 - Added timed, multi-speaker subtitle tracks and an optional subtitle input on version 2 of the scene block.

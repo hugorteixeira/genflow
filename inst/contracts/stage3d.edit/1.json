@@ -1,0 +1,367 @@
+{
+  "id": "stage3d.edit",
+  "version": 1,
+  "kind": "workflow",
+  "arguments": {
+    "type": "object",
+    "properties": {
+      "document": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "genflow-stage"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120000
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 3840
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 3840
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "frame_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120000
+          },
+          "background": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "camera": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 120000
+                },
+                "position_m": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  }
+                },
+                "target_m": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  }
+                },
+                "vertical_fov_deg": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 140
+                }
+              },
+              "required": [
+                "time_ms",
+                "position_m",
+                "target_m",
+                "vertical_fov_deg"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "instances": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 180
+                },
+                "model": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+                },
+                "height_m": {
+                  "type": "number",
+                  "minimum": 0.001,
+                  "maximum": 1000
+                },
+                "animation": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 180
+                },
+                "keyframes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "time_ms": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 120000
+                      },
+                      "position_m": {
+                        "type": "array",
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "items": {
+                          "type": "number",
+                          "minimum": -10000,
+                          "maximum": 10000
+                        }
+                      },
+                      "rotation_deg": {
+                        "type": "array",
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "items": {
+                          "type": "number",
+                          "minimum": -3600,
+                          "maximum": 3600
+                        }
+                      },
+                      "scale": {
+                        "type": "number",
+                        "minimum": 0.001,
+                        "maximum": 1000
+                      },
+                      "joints": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 180
+                            },
+                            "rotation_deg": {
+                              "type": "array",
+                              "minItems": 3,
+                              "maxItems": 3,
+                              "items": {
+                                "type": "number",
+                                "minimum": -3600,
+                                "maximum": 3600
+                              }
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "rotation_deg"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 0,
+                        "maxItems": 128
+                      },
+                      "morphs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 180
+                            },
+                            "weight": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "weight"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 0,
+                        "maxItems": 128
+                      }
+                    },
+                    "required": [
+                      "time_ms",
+                      "position_m",
+                      "rotation_deg"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 500
+                }
+              },
+              "required": [
+                "id",
+                "model",
+                "keyframes"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 150
+          },
+          "lighting": {
+            "type": "object",
+            "properties": {
+              "key_position_m": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "minimum": -10000,
+                  "maximum": 10000
+                }
+              },
+              "key_target_m": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "minimum": -10000,
+                  "maximum": 10000
+                }
+              },
+              "key_color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "key_intensity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 25
+              },
+              "fill_intensity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 25
+              }
+            },
+            "additionalProperties": false
+          },
+          "depth_far_m": {
+            "type": "number",
+            "minimum": 0.02,
+            "maximum": 2000
+          }
+        },
+        "required": [
+          "format",
+          "schema_version",
+          "duration_ms",
+          "width",
+          "height",
+          "fps",
+          "camera",
+          "instances"
+        ],
+        "additionalProperties": false,
+        "title": "Palco",
+        "default": {
+          "format": "genflow-stage",
+          "schema_version": 1,
+          "duration_ms": 3000,
+          "width": 640,
+          "height": 360,
+          "fps": 24,
+          "frame_ms": 0,
+          "background": "#cbd5cf",
+          "camera": [
+            {
+              "time_ms": 0,
+              "position_m": [
+                2,
+                1.5,
+                3
+              ],
+              "target_m": [
+                0,
+                0.6,
+                0
+              ],
+              "vertical_fov_deg": 42
+            }
+          ],
+          "instances": []
+        }
+      },
+      "models": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "slot": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+            },
+            "asset_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 180
+            }
+          },
+          "required": [
+            "slot"
+          ],
+          "additionalProperties": false
+        },
+        "minItems": 0,
+        "maxItems": 150,
+        "default": []
+      },
+      "base_asset_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 180
+      },
+      "render_clip": {
+        "type": "boolean",
+        "default": true
+      },
+      "render_depth": {
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "port_rule": "stage3d.edit"
+}

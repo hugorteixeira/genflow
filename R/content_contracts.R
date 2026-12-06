@@ -25,7 +25,7 @@
     if (block=="transcribe") {
       if (!is.null(args$audio)) push(args$audio,"/audio",gen_block_contracts("gen_stt")$inputs$audio,"audio")
     } else if (.gen_object(args$ai)) for (i in seq_along(args$ai$content))
-      push(args$ai$content[[i]],paste0("/ai/content/",i-1L),textual,spec$primary)
+      push(args$ai$content[[i]],paste0("/ai/content/",i-1L),spec$primary_type %||% textual,spec$primary)
     roles <- gen_block_contracts("content")$roles
     for (i in seq_along(args$additions)) {
       entry <- args$additions[[i]]
@@ -53,8 +53,14 @@
     if (is.null(spec)) return(list(errors=errors,args=args)) # base schema reports unknown purpose
     if (!args$source %in% unlist(spec$sources)) add("content_source","/source")
     allowed <- c("content_type","source",if(args$content_type=="text") c("format","output_schema"),
+      if (!is.null(spec$screenplay_action)) "screenplay",
       switch(args$source,inline="text",asset="asset_id",ai=c("ai","additions")))
     for (key in setdiff(names(args),allowed)) add("content_source_fields",paste0("/",key))
+    if (!is.null(spec$screenplay_action)) {
+      if (is.null(args$screenplay)) args$screenplay <- list(schema_version = 1L)
+      if (.gen_object(args$ai) && length(args$ai$content) > 1L) add("screenplay_single_input", "/ai/content")
+    }
+    if (!is.null(spec$storyboard_action) && .gen_object(args$ai) && length(args$ai$content)!=1L) add("screenplay_single_input","/ai/content")
     if (identical(args$source,"inline")) {
       if (is.null(args$text)) add("required","/text")
       if (.gen_scalar(args$text) && identical(args$format,"json")) {

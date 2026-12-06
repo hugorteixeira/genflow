@@ -1,0 +1,188 @@
+{
+  "id": "model3d.generate",
+  "version": 1,
+  "kind": "workflow",
+  "reconstruction": {
+    "views": ["front", "left", "back", "right"],
+    "models": [
+      {"service":"local-native","model":"TRELLIS.2-4B","label":"TRELLIS.2 4B · Vulkan","max_views":4,"resolutions":[512,1024]},
+      {"service":"fal","model":"meshy/v7.1/multi-image-to-3d","label":"Meshy 7.1","max_views":4,"rigging":true,"source":"https://fal.ai/models/meshy/v7.1/multi-image-to-3d/api"},
+      {"service":"fal","model":"fal-ai/hunyuan-3d/v3.1/pro/image-to-3d","label":"Hunyuan3D 3.1 Pro","max_views":4,"source":"https://fal.ai/models/fal-ai/hunyuan-3d/v3.1/pro/image-to-3d/api"},
+      {"service":"comfyui","model":"image-to-3d","label":"Workflow local do ComfyUI","max_views":1}
+    ]
+  },
+  "arguments": {
+    "type": "object",
+    "properties": {
+      "mode": {
+        "type": "string",
+        "enum": [
+          "geometry",
+          "image",
+          "asset"
+        ],
+        "default": "geometry",
+        "title": "Origem"
+      },
+      "geometry": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "genflow-geometry"
+            ]
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+                },
+                "parent": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+                },
+                "shape": {
+                  "type": "string",
+                  "enum": [
+                    "box",
+                    "sphere",
+                    "cylinder",
+                    "cone",
+                    "capsule",
+                    "plane",
+                    "group"
+                  ]
+                },
+                "position_m": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  }
+                },
+                "size_m": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0.0001,
+                    "maximum": 10000
+                  }
+                },
+                "rotation_deg": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3600,
+                    "maximum": 3600
+                  }
+                },
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "roughness": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "metalness": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "id",
+                "shape",
+                "position_m",
+                "size_m"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 2048
+          }
+        },
+        "required": [
+          "format",
+          "schema_version",
+          "parts"
+        ],
+        "additionalProperties": false,
+        "title": "Geometria",
+        "default": {
+          "format": "genflow-geometry",
+          "schema_version": 1,
+          "parts": [
+            {
+              "id": "body",
+              "shape": "box",
+              "position_m": [
+                0,
+                0.5,
+                0
+              ],
+              "size_m": [
+                1,
+                1,
+                1
+              ],
+              "color": "#99af9a"
+            }
+          ]
+        }
+      },
+      "service": {"type":"string","enum":["local-native","fal","comfyui"]},
+      "model": {"type":"string","minLength":1,"maxLength":180},
+      "resolution": {"type":["integer","null"],"enum":[null,512,1024]},
+      "rigging": {"type":"boolean"},
+      "timeout_api": {"type":"number","exclusiveMinimum":0},
+      "view_assets": {
+        "type":"object","additionalProperties":false,
+        "properties":{
+          "left":{"type":"string","minLength":1,"maxLength":180},
+          "back":{"type":"string","minLength":1,"maxLength":180},
+          "right":{"type":"string","minLength":1,"maxLength":180}
+        }
+      },
+      "image_crop": {
+        "type": "object",
+        "title": "Recorte da referência em pixels",
+        "properties": {
+          "x": {"type": "integer", "minimum": 0},
+          "y": {"type": "integer", "minimum": 0},
+          "width": {"type": "integer", "minimum": 1},
+          "height": {"type": "integer", "minimum": 1}
+        },
+        "required": ["x", "y", "width", "height"],
+        "additionalProperties": false
+      },
+      "asset_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 180
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "port_rule": "model3d.generate"
+}

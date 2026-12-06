@@ -2,6 +2,7 @@
   "id": "gen_validate_structure",
   "version": 1,
   "kind": "function",
+  "limits": {"max_nodes": 10000},
   "arguments": {
     "type": "object",
     "properties": {

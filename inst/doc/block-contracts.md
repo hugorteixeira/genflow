@@ -163,7 +163,7 @@ canvas coordinates. Paths point into the supplied document, for example
 order for a consuming importer; validation itself does not import anything.
 
 The v1 envelope is bounded to 3 MiB, 3,300 resources, 3,200 asset descriptors,
-100 nodes per workflow, 64 subworkflow resources and 8 nested workflow levels.
+10,000 nodes per workflow, 64 subworkflow resources and 8 nested workflow levels.
 A manifest asset is `{ "key": "picture", "kind": "image", "sha256": "..." }`
 with a lowercase 64-digit hash. Bytes are not embedded or read. The report marks
 `assets_verified: false`; the application verifies actual content, access and
@@ -218,11 +218,12 @@ This is a deliberately bounded subset of JSON Schema, not a complete JSON Schema
 implementation. Supported validation keywords are `type` (including type
 arrays), `properties`, `required`, boolean `additionalProperties`, `items`,
 `enum`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`,
-`maxLength`, `pattern`, `minItems`, `maxItems`, and `uniqueItems`.
+`maxLength`, `pattern`, `minItems`, `maxItems`, `uniqueItems`, `allOf`, and
+`if`/`then`/`else`. A boolean subschema accepts (`true`) or rejects (`false`) a value.
 
 `default`, `title`, `description`, and `$comment` are annotations. Defaults are
 inserted by call preparation, not by `gen_validate_schema()`. Unknown keywords
-are rejected, including `$ref`, `allOf`, `anyOf`, `oneOf` and `format`. R callers
+are rejected, including `$ref`, `anyOf`, `oneOf` and `format`. R callers
 use named lists for objects and unnamed lists for arrays. An empty R `list()` is
 accepted as the top-level argument map in `gen_validate_call()` for ordinary
 call ergonomics. JSON documents preserve the difference between `[]` and `{}`;

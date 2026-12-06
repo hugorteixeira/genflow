@@ -1,6 +1,6 @@
 test_that("installed contracts own every public argument and default", {
-  for (name in c("gen_txt","gen_img","gen_stt","gen_tts","gen_sfx","gen_music","gen_vote")) {
-    version <- if (name=="gen_tts") 4L else if (name=="gen_img") 3L else if (name=="gen_vote") 1L else 2L
+  for (name in c("gen_txt","gen_img","gen_stt","gen_tts","gen_sfx","gen_music","gen_vote","gen_3d")) {
+    version <- if (name=="gen_tts") 4L else if (name=="gen_img") 3L else if (name %in% c("gen_vote","gen_3d")) 1L else 2L
     contract <- gen_block_contracts(name,version)
     fun <- get(if (name=="gen_vote") name else paste0(name,".default"),asNamespace("genflow"))
     expect_setequal(setdiff(names(formals(fun)),"..."),names(contract$arguments$properties))

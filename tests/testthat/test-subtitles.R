@@ -17,12 +17,12 @@ test_that("typed subtitle tracks resolve text and preserve exact versioned scene
   expect_false(gen_block_ports("scene",inputs=list(subtitles="asset:text"),version=2L)$valid)
 })
 test_that("storyboard compiles shared and shot-relative speech once into a portable track",{
-  speech <- list(id="one",quem="cat",texto="Olá",inicio_ms=100L,fim_ms=1800L)
-  short <- speech;short$fim_ms<-500L
-  p<-list(id="a",titulo="A",visual="nenhum",duracao_ms=1000L)
-  q<-p;q$id<-"b";q$falas<-list(short)
-  scene<-list(id="s",titulo="Cena",planos=list(p,q),falas=list(speech),faixa_legendas=structure(list(),names=character()))
-  story<-list(format="genflow-storyboard",schema_version=1L,titulo="Teste",elenco=list(list(id="cat",nome="Mimi")),cenas=list(scene))
+  speech <- list(id="one",speaker_id="cat",text="Olá",start_ms=100L,end_ms=1800L)
+  short <- speech;short$end_ms<-500L
+  p<-list(id="a",title="A",visual_mode="none",duration_ms=1000L)
+  q<-p;q$id<-"b";q$audio_cues$dialogue<-list(short)
+  scene<-list(id="s",title="Cena",shots=list(p,q),audio_cues=list(dialogue=list(speech)),subtitle_track=structure(list(),names=character()))
+  story<-list(format="genflow-storyboard",schema_version=2L,title="Teste",characters=list(list(id="cat",name="Mimi")),scenes=list(scene))
   compiled<-gen_compile_storyboard(story)
   expect_true(compiled$valid)
   nodes<-compiled$document$root$body$nodes
@@ -34,10 +34,10 @@ test_that("storyboard compiles shared and shot-relative speech once into a porta
   expect_equal(sc$contract_version,2L)
   expect_equal(sc$config$document$parts[[1]]$elements[[1]]$speech_id,sc$config$document$parts[[2]]$elements[[2]]$speech_id)
   expect_true(gen_compile_storyboard(gen_storyboard_source(compiled$document))$valid)
-  story$cenas[[1]]$faixa_legendas <- NULL;story$faixa_legendas <- list(estilo=list(opacity=55L))
+  story$scenes[[1]]$subtitle_track <- NULL;story$subtitle_track <- list(style=list(opacity=55L))
   inherited <- gen_compile_storyboard(story)
   expect_equal(Filter(function(n)n$type=="subtitles",inherited$document$root$body$nodes)[[1]]$config$style$opacity,55L)
-  story$cenas[[1]]$faixa_legendas <- list(trechos=list(list(id="a",voice="one",text="Olá",start_ms=150L,end_ms=350L)))
+  story$scenes[[1]]$subtitle_track <- list(cues=list(list(id="a",voice="one",text="Olá",start_ms=150L,end_ms=350L)))
   linked <- gen_compile_storyboard(story)
   expect_true(linked$valid)
   expect_equal(Filter(function(n)n$type=="subtitles",linked$document$root$body$nodes)[[1]]$config$cues[[1]]$voice_start_ms,50L)

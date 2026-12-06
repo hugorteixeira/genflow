@@ -1,23 +1,23 @@
 storyboard_fixture <- function() {
-  shot <- function(id) list(id=id,titulo=id,duracao_ms=4000L)
-  list(format="genflow-storyboard",schema_version=1L,titulo="Demo",legendas=TRUE,
-    elenco=list(list(id="ana",nome="Ana",voz="Voz calma")),
-    cenas=list(list(id="ponte",titulo="A travessia",planos=list(shot("margem"),shot("ponte")),
-      falas=list(list(id="oi",quem="ana",texto="Chegamos.",interpretacao="Aliviada",
-        inicio_ms=3500L,fim_ms=4700L)),
-      musicas=list(list(id="cordas",nome="Cordas",direcao="Viola suave",inicio_ms=2800L,
-        fim_ms=7300L,volume_pct=25L,recorte_ms=1000L,fade_in_ms=1700L,fade_out_ms=200L)))))
+  shot <- function(id) list(id=id,title=id,duration_ms=4000L)
+  list(format="genflow-storyboard",schema_version=2L,title="Demo",subtitles=TRUE,
+    characters=list(list(id="ana",name="Ana",voice="Voz calma")),
+    scenes=list(list(id="ponte",title="A travessia",shots=list(shot("margem"),shot("ponte")),
+      audio_cues=list(dialogue=list(list(id="oi",speaker_id="ana",text="Chegamos.",delivery="Aliviada",
+        start_ms=3500L,end_ms=4700L)),
+      music=list(list(id="cordas",name="Cordas",direction="Viola suave",start_ms=2800L,
+        end_ms=7300L,volume_pct=25L,trim_ms=1000L,fade_in_ms=1700L,fade_out_ms=200L))))))
 }
 
 test_that("native music and repeated effects derive source lengths from cue timing", {
   s <- storyboard_fixture()
-  s$perfis <- list(musica = list(servico = "local-native", modelo = "stable-audio-3-medium"),
-    efeito = list(servico = "local-native", modelo = "moss-soundeffect-v2.0"))
-  s$cenas[[1]]$musicas[[1]] <- list(id = "m", nome = "Intro", direcao = "Flauta",
-    inicio_ms = 200L, fim_ms = 800L)
-  s$cenas[[1]]$efeitos <- list(list(id = "asas", nome = "Asas", direcao = "Bird wings",
-    entradas = list(list(id = "a", inicio_ms = 0L, fim_ms = 300L),
-      list(id = "b", inicio_ms = 4100L, fim_ms = 5250L, recorte_ms = 80L))))
+  s$profiles <- list(music = list(service = "local-native", model = "stable-audio-3-medium"),
+    sfx = list(service = "local-native", model = "moss-soundeffect-v2.0"))
+  s$scenes[[1]]$audio_cues$music[[1]] <- list(id = "m", name = "Intro", direction = "Flauta",
+    start_ms = 200L, end_ms = 800L)
+  s$scenes[[1]]$audio_cues$effects <- list(list(id = "asas", name = "Asas", direction = "Bird wings",
+    occurrences = list(list(id = "a", start_ms = 0L, end_ms = 300L),
+      list(id = "b", start_ms = 4100L, end_ms = 5250L, trim_ms = 80L))))
   result <- gen_compile_storyboard(s)
   expect_true(result$valid)
   ai <- function(kind) Filter(function(n) identical(n$config$content_type, kind),
@@ -56,8 +56,8 @@ test_that("the portable storyboard builds one voice and one score across cuts", 
 
 test_that("source records manual editorial changes without canvas placement", {
   authored <- storyboard_fixture()
-  authored$arquivos <- list(list(id="tomada",tipo="video",sha256=strrep("a",64)))
-  authored$cenas[[1]]$planos[[1]]$arquivo_aprovado <- "tomada"
+  authored$assets <- list(list(id="tomada",kind="video",sha256=strrep("a",64)))
+  authored$scenes[[1]]$shots[[1]]$approved_asset <- "tomada"
   b <- gen_compile_storyboard(authored)$document
   b$root$body <- gen_remap_definition(b$root$body,"workflow",list(),list(tomada="id-local"))
   b$assets[[1]]$key <- "id-local"
@@ -68,7 +68,7 @@ test_that("source records manual editorial changes without canvas placement", {
   expect_false(track$linked)
   b$root$body$nodes[[idx]]$config$document$parts[[1]]$elements[[1]]$start_ms <- 125L
   s <- gen_storyboard_source(b)
-  expect_length(s$edicoes$alteracoes,1L)
+  expect_length(s$edits$changes,1L)
   expect_false(grepl("id-local|1987",jsonlite::toJSON(s,auto_unbox=TRUE)))
   rebuilt <- gen_compile_storyboard(s)
   expect_true(rebuilt$valid)
@@ -78,23 +78,23 @@ test_that("source records manual editorial changes without canvas placement", {
 
 test_that("invalid directions and references report their authored paths", {
   s <- storyboard_fixture()
-  s$cenas[[1]]$falas[[1]]$quem <- "outro"
-  expect_match(gen_compile_storyboard(s)$errors[[1]]$path,"/cenas/0/falas/0/quem")
-  s <- storyboard_fixture(); s$cenas[[1]]$musicas[[1]]$fim_ms <- 8500L
-  expect_match(gen_compile_storyboard(s)$errors[[1]]$path,"/cenas/0/musicas/0/fim_ms")
-  s <- storyboard_fixture(); s$cenas[[1]]$planos[[1]]$imagem_ref <- "desconhecido"
-  expect_match(gen_compile_storyboard(s)$errors[[1]]$path,"/cenas/0/planos/0/imagem_ref")
-  s <- storyboard_fixture(); s$cenas[[1]]$planos[[2]]$id <- "margem"
-  expect_match(gen_compile_storyboard(s)$errors[[1]]$path,"/cenas/0/planos/1/id")
+  s$scenes[[1]]$audio_cues$dialogue[[1]]$speaker_id <- "outro"
+  expect_match(gen_compile_storyboard(s)$errors[[1]]$path,"/scenes/0/audio_cues/dialogue/0/speaker_id")
+  s <- storyboard_fixture(); s$scenes[[1]]$audio_cues$music[[1]]$end_ms <- 8500L
+  expect_match(gen_compile_storyboard(s)$errors[[1]]$path,"/scenes/0/audio_cues/music/0/end_ms")
+  s <- storyboard_fixture(); s$scenes[[1]]$shots[[1]]$image_ref <- "desconhecido"
+  expect_match(gen_compile_storyboard(s)$errors[[1]]$path,"/scenes/0/shots/0/image_ref")
+  s <- storyboard_fixture(); s$scenes[[1]]$shots[[2]]$id <- "margem"
+  expect_match(gen_compile_storyboard(s)$errors[[1]]$path,"/scenes/0/shots/1/id")
 })
 
 test_that("episodes exceeding the canvas limit compile into ordered scene workflows", {
   s <- storyboard_fixture()
-  s$perfis <- list(video=list(servico="replicate",modelo="google/veo-3.1-fast"),
-    voz=list(servico="openai",modelo="gpt-4o-mini-tts"),musica=list(servico="elevenlabs",modelo="music_v2_5"))
-  s$cenas <- lapply(seq_len(18L),function(i) { sc<-s$cenas[[1]]; sc$id<-paste0("s",i); sc })
+  s$profiles <- list(video=list(service="replicate",model="google/veo-3.1-fast"),
+    voice=list(service="openai",model="gpt-4o-mini-tts"),music=list(service="elevenlabs",model="music_v2_5"))
+  s$scenes <- lapply(seq_len(18L),function(i) { sc<-s$scenes[[1]]; sc$id<-paste0("s",i); sc })
   # 18 x (two pictures, a voice, a score and a scene) plus two = 92.
-  s$cenas <- c(s$cenas,lapply(19:21,function(i) { sc<-s$cenas[[1]]; sc$id<-paste0("s",i); sc }))
+  s$scenes <- c(s$scenes,lapply(19:21,function(i) { sc<-s$scenes[[1]]; sc$id<-paste0("s",i); sc }))
   b <- gen_compile_storyboard(s,check_capabilities=FALSE)
   expect_true(b$valid)
   expect_length(b$document$resources,21)

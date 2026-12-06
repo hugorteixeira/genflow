@@ -21,6 +21,14 @@
   fixed <- function(key, values, code, message = code, unsupported = TRUE) put(key, list(enum = values), code, TRUE, message, unsupported = unsupported)
   service <- args$service; block <- contract$id
   if (!.gen_scalar(service)) return(rules)
+  if (block == "gen_3d" && !"model" %in% bound) {
+    profile <- tryCatch(.gen_3d_profile(service,args$model),error=function(e) NULL)
+    deadline <- props$timeout_api[["x-default-by"]]$values[[service]]
+    if (!is.null(deadline)) put("timeout_api",list(default=deadline),"invalid_combination")
+    if (!length(profile$resolutions)) fixed("resolution",list(NULL),"invalid_combination")
+    else put("resolution",list(enum=c(list(NULL),profile$resolutions)),"invalid_combination")
+    if (!isTRUE(profile$rigging)) fixed("rigging",list(FALSE),"invalid_combination")
+  }
   if (block == "gen_tts") {
     if(service %in% c("gemini","openrouter")) fixed("speed",list(1),"invalid_combination")
     if (service == "local-native") {

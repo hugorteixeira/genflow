@@ -118,6 +118,38 @@ gen_block_ports <- function(block, args = list(), inputs = list(), version = NUL
     for (part in args$document$parts) for (element in part$elements) check_element_input(element)
     for (element in args$document$elements) check_element_input(element)
     ports <- list(asset="asset:json")
+  } else if (block=="model3d.generate") {
+    mode <- args$mode %||% "geometry"
+    if (!.gen_scalar(mode)) mode <- ""
+    if (identical(mode,"geometry") && !is.null(args$asset_id)) add("asset_id","Use a entrada geometry ou a geometria do bloco.")
+    key <- switch(mode,geometry="geometry",image="image",asset="model")
+    type <- switch(mode,geometry="asset:json",image="asset:image",asset="asset:model3d")
+    if (!is.null(key)) {
+      sides <- if (mode=="image") c("left","back","right") else character()
+      only(c(key,sides)); need(key,type,mode!="geometry" && is.null(args$asset_id))
+      for (side in sides) {
+        need(side,type,FALSE)
+        if (!is.null(args$view_assets[[side]]) && side %in% names(inputs)) add(side,"Escolha o arquivo ou a conexão.")
+      }
+      if (mode=="image" && identical(args$service,"comfyui") && length(intersect(names(inputs),sides)))
+        add("service","O workflow local do ComfyUI aceita somente a vista frontal.")
+      if (!is.null(args$asset_id) && key %in% names(inputs)) add(key,"Escolha o arquivo ou a conexão.")
+    }
+    ports <- list(asset="asset:model3d")
+  } else if (block=="stage3d.edit") {
+    bindings <- Filter(function(m).gen_object(m) && .gen_scalar(m$slot),args$models %||% list())
+    slots <- vapply(bindings,function(m)m$slot,character(1))
+    direct <- slots[vapply(bindings,function(m)!is.null(m$asset_id),logical(1))]
+    used <- unique(c(slots,vapply(Filter(function(m).gen_object(m) && .gen_scalar(m$model),args$document$instances),`[[`,character(1),"model")))
+    need("direction","asset:json",!is.null(args$base_asset_id))
+    for (key in used) {
+      need(key,"asset:model3d",!key %in% direct)
+      if (key %in% direct && key %in% names(inputs)) add(key,"Escolha o arquivo ou a conexão.")
+    }
+    only(c("direction",used))
+    ports <- list(stage="asset:json",frame="asset:image")
+    if (!identical(args$render_clip,FALSE)) ports$clip <- "asset:video"
+    if (isTRUE(args$render_depth)) ports$depth <- "asset:video"
   } else if (block=="video.compose") {
     only(c("image","audio")); need("image","asset:image"); need("audio","asset:audio")
     ports <- list(asset="asset:video")
@@ -227,7 +259,7 @@ gen_validate_structure <- function(document, require_output = .gen_default("gen_
       ok <- .gen_object(value$interface %||% list()) && .gen_object(value$exports %||% list())
       for (port in c(value$interface %||% list(),value$exports %||% list())) {
         type <- if (is.list(port)) port$type else port
-        ok <- ok && .gen_scalar(type) && grepl("^(asset|list|candidates|round):(text|json|image|audio|video|pdf|ballot)$",type)
+        ok <- ok && .gen_scalar(type) && grepl("^(asset|list|candidates|round):(text|json|image|audio|video|pdf|model3d|ballot)$",type)
       }
       report <- list(valid=ok,errors=if(ok) list() else list(.gen_issue("invalid_interface","",gen_error_message("invalid_interface"))),document=value)
       if (ok) interfaces[[key]] <<- value
@@ -293,8 +325,9 @@ gen_validate_structure <- function(document, require_output = .gen_default("gen_
   for (key in setdiff(names(document),c("schema_version","nodes","outputs","workflows","metadata"))) add("unknown_field",.gen_pointer("",key),gen_error_message("unknown_field"))
   if (!is.numeric(document$schema_version) || length(document$schema_version)!=1L || !identical(as.numeric(document$schema_version),1)) add("unknown_format","/schema_version",gen_error_message("unknown_format"))
   nodes <- document$nodes
-  if (!is.list(nodes) || !is.null(names(nodes)) || !length(nodes) || length(nodes)>10000L) {
-    add("invalid_nodes","/nodes",gen_error_message("compact_node_count")); return(finish())
+  max_nodes <- gen_block_contracts("gen_validate_structure")$limits$max_nodes
+  if (!is.list(nodes) || !is.null(names(nodes)) || !length(nodes) || length(nodes) > max_nodes) {
+    add("invalid_nodes","/nodes",gen_error_message("compact_node_count", list(limit=max_nodes))); return(finish())
   }
   ids <- vapply(nodes,function(n) if (.gen_object(n) && .gen_scalar(n$id)) n$id else "",character(1))
   prepared <- vector("list",length(nodes))

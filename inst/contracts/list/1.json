@@ -22,6 +22,7 @@
           "image",
           "audio",
           "video",
+          "model3d",
           "ballot"
         ],
         "x-ui": {
@@ -31,6 +32,7 @@
             "image": "Imagem",
             "audio": "Áudio",
             "video": "Vídeo",
+            "model3d": "Modelo 3D",
             "ballot": "Recibo de voto"
           }
         },

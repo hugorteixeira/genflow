@@ -5,7 +5,7 @@
   groq = "Groq", cerebras = "Cerebras", together = "Together", sambanova = "SambaNova",
   nebius = "Nebius", deepseek = "DeepSeek", perplexity = "Perplexity",
   fireworks = "Fireworks", deepinfra = "DeepInfra", hyperbolic = "Hyperbolic",
-  hf = "Hugging Face", `local-native` = "Native audio (local)",
+  hf = "Hugging Face", `local-native` = "Native (local)", comfyui = "ComfyUI (local)",
   `local-openai` = "OpenAI-compatible STT (local)", ollama = "Ollama",
   llamacpp = "llama-cpp", gemini = "Gemini", fal = "FAL", replicate = "Replicate",
   elevenlabs = "ElevenLabs", acestep = "ACE-Step (local)",
@@ -35,12 +35,13 @@
   text <- c("openai", "openrouter", "anthropic", names(.GENFLOW_COMPAT_SPECS), "gemini", "hf", "ollama", "llamacpp")
   image <- c("hf", "fal", "openai", "replicate", "gemini", "openrouter")
   stt <- c("openai", "groq", "assemblyai", "cloudflare", "voicegain", "hf", "replicate", "local-native", "local-openai")
-  catalog <- setdiff(names(.GENFLOW_PROVIDER_LABELS), c("local-openai", "assemblyai", "cloudflare", "voicegain"))
+  catalog <- setdiff(names(.GENFLOW_PROVIDER_LABELS), c("local-openai", "comfyui", "assemblyai", "cloudflare", "voicegain"))
   out <- lapply(names(.GENFLOW_PROVIDER_LABELS), function(id) {
     list(id = id, label = unname(.GENFLOW_PROVIDER_LABELS[[id]]), kind = "builtin",
          modalities = c(text = id %in% text, image = id %in% image, stt = id %in% stt,
                         tts = id %in% c("openai", "replicate", "local-native","gemini","openrouter"), sfx = id %in% c("elevenlabs", "local-native"),
-                        music = id %in% c("elevenlabs", "acestep","gemini","openrouter", "local-native"), video = id %in% c("fal", "replicate","gemini","openrouter")),
+                        music = id %in% c("elevenlabs", "acestep","gemini","openrouter", "local-native"), video = id %in% c("fal", "replicate","gemini","openrouter"),
+                        model3d = id %in% c("local-native","fal","comfyui")),
          text_function = if (id %in% text) paste0(".gen_txt_", id) else NULL,
          model_resolver = if (id %in% setdiff(text, c("openai", "openrouter", "hf"))) paste0(".", id, "_resolve_model") else NULL,
          catalog_function = if (id %in% catalog) paste0(".update_models_", gsub("-", "_", id)) else NULL,
@@ -133,7 +134,7 @@ gen_capabilities <- function(service, model = NULL, reasoning = NULL) {
   }
   if (id == "openai" && !is.null(reasoning)) features["tools"] <- FALSE
   list(schema_version = 1L, service = id, model = model,
-       modalities = if (is.null(custom)) spec$modalities else c(text = TRUE, image = FALSE, stt = FALSE, tts = FALSE, sfx = FALSE, music = FALSE, video = id %in% c("fal", "replicate")),
+       modalities = if (is.null(custom)) spec$modalities else c(text = TRUE, image = FALSE, stt = FALSE, tts = FALSE, sfx = FALSE, music = FALSE, video = id %in% c("fal", "replicate"), model3d = FALSE),
        adapter_features = features, model_support = "unverified",
        model_options = stats::setNames(lapply(.gen_parameter_blocks, function(block)
          .gen_model_options_transport(block, id)), .gen_parameter_blocks),

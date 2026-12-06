@@ -29,6 +29,8 @@
 
 .gen_reviewed_routes <- function(service,model) {
   if (!.gen_scalar(model)) return(list())
+  reconstruction <- .gen_3d_model_route(service,model)
+  if (!is.null(reconstruction)) return(list(reconstruction))
   if (service == "local-native") return(.gen_native_sound_routes(model))
   if(service=="replicate" && model=="openai/whisper")
     return(list(.gen_route("audio.transcribe","audio","text","audio",service,"https://replicate.com/openai/whisper/api/schema")))
@@ -165,6 +167,8 @@ gen_model_routes <- function(service,model,directory=NULL) {
 }
 
 .gen_effective_routes <- function(service,model,routes,directory,has_details) {
+  reconstruction <- .gen_3d_model_route(service,model)
+  if (!is.null(reconstruction)) return(list(reconstruction))
   if(has_details) {
     path <- .gen_route_file(service,model,directory)
     if(file.exists(path)) {
@@ -215,6 +219,16 @@ gen_model_match <- function(service,model,operation,inputs=character(),complete=
 gen_model_choices <- function(service,operation,inputs=character(),directory=NULL) {
   if(!.gen_scalar(service)) stop("Select a provider.")
   df <- gen_models(service,directory)
+  if (identical(operation,"model3d.generate")) {
+    profiles <- gen_3d_models(service)
+    df <- df[FALSE,,drop=FALSE]
+    for (p in profiles) df <- rbind(df,data.frame(service=service,model=p$model,type="Model3D",pricing="",description=p$label,source_file=""))
+    choices <- lapply(df$model,function(id) .gen_match_routes(.gen_reviewed_routes(service,id),operation,inputs,FALSE))
+    df$compatible <- vapply(choices,`[[`,logical(1),"compatible")
+    df$reason <- vapply(choices,function(x)x$reason %||% "",character(1))
+    df$needs_inputs <- vapply(choices,function(x)length(x$missing)>0L,logical(1))
+    return(df)
+  }
   native_sound <- service == "local-native" && operation %in% c("audio.music", "audio.sfx")
   if (native_sound) {
     sound <- .gen_native_sound_catalog()

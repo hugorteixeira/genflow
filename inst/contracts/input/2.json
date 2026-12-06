@@ -20,6 +20,7 @@
           "audio",
           "video",
           "pdf",
+          "model3d",
           "ballot"
         ],
         "default": "text",
@@ -32,7 +33,8 @@
             "audio": "Áudio",
             "video": "Vídeo",
             "ballot": "Recibo de voto",
-            "pdf": "PDF"
+            "pdf": "PDF",
+            "model3d": "Modelo 3D"
           }
         }
       },

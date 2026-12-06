@@ -22,8 +22,8 @@
     if (r$kind=="workflow") r$body$nodes <- lapply(r$body$nodes,clean)
     r
   })
-  list(pecas=.gen_sb_object(.gen_sb_index(lapply(body$nodes,clean))),ui=.gen_sb_object(ui),
-       recursos=.gen_sb_object(stats::setNames(res,vapply(res,`[[`,character(1),"key"))))
+  list(nodes=.gen_sb_object(.gen_sb_index(lapply(body$nodes,clean))),ui=.gen_sb_object(ui),
+       resources=.gen_sb_object(stats::setNames(res,vapply(res,`[[`,character(1),"key"))))
 }
 
 .gen_sb_differences <- function(old,new,path=list()) {
@@ -32,8 +32,8 @@
     out <- list()
     for (k in union(names(old),names(new))) {
       at <- c(path,list(k))
-      if (!k %in% names(new)) out <- c(out,list(list(caminho=at,remover=TRUE)))
-      else if (!k %in% names(old)) out <- c(out,list(list(caminho=at,valor=new[[k]])))
+      if (!k %in% names(new)) out <- c(out,list(list(path=at,remove=TRUE)))
+      else if (!k %in% names(old)) out <- c(out,list(list(path=at,value=new[[k]])))
       else out <- c(out,.gen_sb_differences(old[[k]],new[[k]],at))
     }
     return(out)
@@ -48,13 +48,13 @@
     for (i in seq_along(keys)) out <- c(out,.gen_sb_differences(old[[i]],new[[i]],c(path,list(list(id=keys[i])))))
     return(out)
   }
-  list(list(caminho=path,valor=new))
+  list(list(path=path,value=new))
 }
 
 .gen_sb_apply_edits <- function(doc,edits) {
-  invalid <- function() .gen_validation_stop(list(.gen_sb_issue("/edicoes","A edição não corresponde à estrutura do storyboard.")))
-  if (!identical(names(edits),"alteracoes") || !is.list(edits$alteracoes) ||
-      !is.null(names(edits$alteracoes)) || length(edits$alteracoes)>8192L) invalid()
+  invalid <- function() .gen_validation_stop(list(.gen_sb_issue("/edits","A edição não corresponde à estrutura do storyboard.")))
+  if (!identical(names(edits),"changes") || !is.list(edits$changes) ||
+      !is.null(names(edits$changes)) || length(edits$changes)>8192L) invalid()
   m <- .gen_sb_model(doc)
   set <- function(value,path,op) {
     k <- path[[1L]]
@@ -67,14 +67,14 @@
     if (length(path)>1L) {
       if (is.null(value[[k]])) invalid()
       value[[k]] <- set(value[[k]],path[-1L],op)
-    } else if (isTRUE(op$remover)) value[[k]] <- NULL else value[k] <- list(op$valor)
+    } else if (isTRUE(op$remove)) value[[k]] <- NULL else value[k] <- list(op$value)
     value
   }
-  for (op in edits$alteracoes) {
-    if (!is.list(op) || !is.list(op$caminho) || !length(op$caminho) || length(op$caminho)>48L ||
-        !.gen_scalar(op$caminho[[1L]]) || !op$caminho[[1L]] %in% names(m) ||
-        !(setequal(names(op),c("caminho","valor")) || setequal(names(op),c("caminho","remover")) && isTRUE(op$remover))) invalid()
-    m <- set(m,op$caminho,op)
+  for (op in edits$changes) {
+    if (!is.list(op) || !is.list(op$path) || !length(op$path) || length(op$path)>48L ||
+        !.gen_scalar(op$path[[1L]]) || !op$path[[1L]] %in% names(m) ||
+        !(setequal(names(op),c("path","value")) || setequal(names(op),c("path","remove")) && isTRUE(op$remove))) invalid()
+    m <- set(m,op$path,op)
   }
   restore <- function(n) {
     if (length(n$ui$plan_views)) n$ui$plan_views <- lapply(n$ui$plan_views,function(ids) {
@@ -84,8 +84,8 @@
     })
     n
   }
-  doc$root$body$nodes <- unname(lapply(m$pecas,restore)); doc$root$body$ui <- m$ui
-  doc$resources <- unname(lapply(m$recursos,function(r) {
+  doc$root$body$nodes <- unname(lapply(m$nodes,restore)); doc$root$body$ui <- m$ui
+  doc$resources <- unname(lapply(m$resources,function(r) {
     if (identical(r$kind,"workflow")) r$body$nodes <- lapply(r$body$nodes,restore)
     r
   }))
@@ -102,15 +102,15 @@ gen_storyboard_source <- function(bundle) {
   s <- bundle$root$body$storyboard
   if (!identical(s$format,"genflow-storyboard"))
     .gen_validation_stop(list(.gen_sb_issue("/root/body/storyboard","Workflow sem storyboard de origem.")))
-  s$edicoes <- NULL
+  s$edits <- NULL
   errors <- .gen_schema_errors(s,gen_storyboard_schema())
   if (length(errors)) .gen_validation_stop(errors)
   base <- .gen_sb_expand(s)
   assets <- list(); resources <- list()
   for (a in bundle$assets) {
-    found <- Filter(function(f)identical(f$tipo,a$kind) && identical(f$sha256,a$sha256),s$arquivos)
+    found <- Filter(function(f)identical(f$kind,a$kind) && identical(f$sha256,a$sha256),s$assets)
     key <- if (length(found)) found[[1]]$id else .gen_sb_key("a",a$kind,a$sha256)
-    if (!length(found)) s$arquivos <- c(s$arquivos,list(list(id=key,tipo=a$kind,sha256=a$sha256)))
+    if (!length(found)) s$assets <- c(s$assets,list(list(id=key,kind=a$kind,sha256=a$sha256)))
     assets[[a$key]] <- key
   }
   archived <- .gen_sb_index(bundle$root$body$nodes)
@@ -122,6 +122,6 @@ gen_storyboard_source <- function(bundle) {
     r$key <- resources[[r$key]]; r$body <- gen_remap_definition(r$body,r$kind,resources,assets); r
   })
   changes <- .gen_sb_differences(.gen_sb_model(base),.gen_sb_model(bundle))
-  if (length(changes)) s$edicoes <- list(alteracoes=changes)
+  if (length(changes)) s$edits <- list(changes=changes)
   s
 }

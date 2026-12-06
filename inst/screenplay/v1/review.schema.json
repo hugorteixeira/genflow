@@ -1,0 +1,20 @@
+{
+  "title": "Genflow Screenplay Review v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "schema_version", "screenplay_id", "findings"],
+  "properties": {
+    "format": {"type": "string", "enum": ["genflow-screenplay-review"]},
+    "schema_version": {"type": "integer", "enum": [1]},
+    "screenplay_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "base_asset_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "Optional immutable screenplay asset reference supplied by the application."},
+    "findings": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["issue", "suggestion"],
+      "properties": {
+        "scene_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "element_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "issue": {"type": "string", "pattern": "\\S"},
+        "suggestion": {"type": "string", "pattern": "\\S"}
+      }
+    }}
+  }
+}

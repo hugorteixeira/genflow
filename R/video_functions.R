@@ -224,13 +224,13 @@ gen_video_collect <- function(receipt,directory=NULL,label=NULL,persist=TRUE,tim
   }
   .genflow_complete_result(list(status_api='SUCCESS',status_msg='OK',response_value=target,service=r$service,model=r$model,video=meta,video_receipt=r),inference_status='SUCCESS',persistence=.genflow_persistence(target,requested=persist))
 }
-.gen_video_download <- function(url,service,timeout) {
+.gen_video_download <- function(url,service,timeout,extension="mp4") {
   u <- if(.gen_scalar(url)) httr::parse_url(url) else NULL
   hosts <- if(service=='fal') c('fal.media') else c('replicate.delivery')
   valid <- !is.null(u) && identical(u$scheme,'https') && !length(u$username) && !length(u$password) && !length(u$port) &&
     any(vapply(hosts,function(h) identical(u$hostname,h) || endsWith(u$hostname,paste0('.',h)),logical(1)))
   if(!valid) stop('Video URL is outside the provider delivery hosts.')
-  path <- tempfile('genflow-video-',fileext='.mp4'); success <- FALSE
+  path <- tempfile('genflow-media-',fileext=paste0('.',extension)); success <- FALSE
   on.exit(if(!success) unlink(path),add=TRUE)
   response <- httr::GET(url,httr::write_disk(path),httr::timeout(timeout),httr::config(followlocation=0,maxfilesize=512*1024^2))
   .gen_provider_check(response,expected=200L,stage='download'); success <- TRUE; path

@@ -1,0 +1,83 @@
+{
+  "title": "Genflow Screenplay v1",
+  "description": "A literary screenplay in audience order. Keys and controlled values are English. Story text stays in its authored language.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "schema_version", "id", "title", "language", "characters", "scenes"],
+  "properties": {
+    "format": {"type": "string", "enum": ["genflow-screenplay"]},
+    "schema_version": {"type": "integer", "enum": [1]},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "Stable local identifier. Every declared ID in this document must be unique."},
+    "title": {"type": "string", "pattern": "\\S"},
+    "language": {"type": "string", "pattern": "^([a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*|[xXiI](-[a-zA-Z0-9]{1,8})+)$", "description": "Primary language tag, such as pt-BR, en or mul."},
+    "characters": {
+      "type": "array",
+      "description": "Named roles, including narrators and identifiable silent characters. A silent work may have an empty cast.",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "name"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "name": {"type": "string", "pattern": "\\S"}
+        }
+      }
+    },
+    "scenes": {
+      "type": "array", "minItems": 1,
+      "description": "Presentation order is authoritative, including flashbacks and intercut scenes.",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "heading", "elements"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "title": {"type": "string", "pattern": "\\S"},
+          "heading": {
+            "type": "object", "additionalProperties": false,
+            "description": "State the scene circumstances that are known. An empty heading is valid for an unspecified setting.",
+            "properties": {
+              "setting": {"type": "string", "enum": ["interior", "exterior", "interior_exterior"]},
+              "location": {"type": "string", "pattern": "\\S"},
+              "time_of_day": {"type": "string", "pattern": "\\S", "description": "A time of day in the authored language."},
+              "time_note": {"type": "string", "pattern": "\\S", "description": "A story-time cue such as a flashback, a jump or continuous action."}
+            }
+          },
+          "elements": {
+            "type": "array", "minItems": 1,
+            "description": "Each visible or audible beat occurs here in reading order.",
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["id", "type", "text", "origin"],
+              "properties": {
+                "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+                "type": {"type": "string", "enum": ["action", "dialogue", "sound", "on_screen_text", "transition"]},
+                "text": {"type": "string", "pattern": "\\S"},
+                "speaker_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "The ID of a declared character speaking this line."},
+                "delivery": {"type": "string", "enum": ["voice_over", "off_screen"], "description": "Omit for ordinary scene speech."},
+                "parenthetical": {"type": "string", "pattern": "\\S", "description": "An optional brief cue that changes how to read the line."},
+                "origin": {"type": "string", "enum": ["source", "adapted", "generated"], "description": "Verbatim words, a reformulation of a source beat, or newly authored material, respectively."},
+                "source_ref": {
+                  "type": "object", "additionalProperties": false, "required": ["start_line", "end_line"],
+                  "description": "Inclusive, one-based line range in the submitted text. The end must be at or after the start.",
+                  "properties": {
+                    "start_line": {"type": "integer", "minimum": 1},
+                    "end_line": {"type": "integer", "minimum": 1}
+                  }
+                }
+              },
+              "allOf": [
+                {
+                  "if": {"type": "object", "properties": {"type": {"enum": ["dialogue"]}}, "required": ["type"]},
+                  "then": {"type": "object", "properties": {"speaker_id": true}, "required": ["speaker_id"]},
+                  "else": {"type": "object", "properties": {"speaker_id": false, "delivery": false, "parenthetical": false}}
+                },
+                {
+                  "if": {"type": "object", "properties": {"origin": {"enum": ["source", "adapted"]}}, "required": ["origin"]},
+                  "then": {"type": "object", "properties": {"source_ref": true}, "required": ["source_ref"]},
+                  "else": {"type": "object", "properties": {"source_ref": false}}
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,266 @@
+{
+  "screenplay": {
+    "format": "genflow-screenplay",
+    "schema_version": 1,
+    "id": "last_train",
+    "title": "The last train",
+    "language": "en",
+    "characters": [
+      {
+        "id": "nia",
+        "name": "Nia"
+      },
+      {
+        "id": "conductor",
+        "name": "Conductor"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "hall",
+        "heading": {
+          "location": "Station hall"
+        },
+        "elements": [
+          {
+            "id": "listen",
+            "type": "action",
+            "text": "Nia waits at a closed gate.",
+            "origin": "generated"
+          },
+          {
+            "id": "whistle",
+            "type": "sound",
+            "text": "A whistle sounds behind the gate.",
+            "origin": "generated"
+          },
+          {
+            "id": "line",
+            "type": "dialogue",
+            "text": "Wait.",
+            "origin": "generated",
+            "speaker_id": "nia"
+          }
+        ]
+      },
+      {
+        "id": "platform",
+        "heading": {
+          "location": "Platform gate"
+        },
+        "elements": [
+          {
+            "id": "reveal",
+            "type": "action",
+            "text": "The conductor steps into view.",
+            "origin": "generated"
+          }
+        ]
+      }
+    ]
+  },
+  "direction": {
+    "style": "Naturalistic dusk with cool shadows and amber platform lamps.",
+    "characters": [
+      {
+        "id": "nia",
+        "name": "Nia",
+        "source_character_id": "nia",
+        "appearance": "Round glasses and a green coat.",
+        "relative_scale": "One head shorter than the conductor.",
+        "personality": "Holds her sleeve when anxious.",
+        "voice": "Low and deliberate.",
+        "generate_reference": true,
+        "screen_presence": "on_screen",
+        "height_cm": 156
+      },
+      {
+        "id": "conductor",
+        "name": "Conductor",
+        "source_character_id": "conductor",
+        "appearance": "Tall figure in a navy coat and peaked cap.",
+        "relative_scale": "A head taller than Nia.",
+        "personality": "Moves with measured steps.",
+        "voice": "Quiet and even.",
+        "generate_reference": true,
+        "screen_presence": "on_screen",
+        "height_cm": 180
+      }
+    ],
+    "locations": [
+      {
+        "id": "gate",
+        "name": "Gate",
+        "description": "Iron gate below an amber lamp.",
+        "geography": "The hall is west of the gate; the platform is east.",
+        "generate_reference": true
+      }
+    ],
+    "continuity_rules": [
+      "Keep the gate at screen right from Nia’s side."
+    ],
+    "reveals": [
+      {
+        "character_id": "conductor",
+        "at": {
+          "scene_id": "platform",
+          "element_id": "reveal"
+        }
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "hall",
+      "title": "The wait",
+      "source_scene_id": "hall",
+      "purpose": "Let the sound arrive before its owner.",
+      "location_ref": "gate",
+      "lighting": "Amber lamp from above right.",
+      "entry_state": "The waiting room is quiet.",
+      "exit_state": "Nia has heard the whistle and looks east.",
+      "shots": [
+        {
+          "id": "wait", "stage": {"format":"genflow-stage","schema_version":1,"duration_ms":4000,"width":640,"height":360,"fps":24,"camera":[{"time_ms":0,"position_m":[0,1.55,2.6],"target_m":[0,1.25,0],"vertical_fov_deg":40}],"instances":[{"id":"gate","model":"gate","keyframes":[{"time_ms":0,"position_m":[0,0,0],"rotation_deg":[0,0,0]}]},{"id":"nia","model":"nia","keyframes":[{"time_ms":0,"position_m":[0.3,0,0],"rotation_deg":[0,0,0]}]}]},
+          "title": "listen",
+          "purpose": "Establish the wait.",
+          "duration_ms": 4000,
+          "source_refs": [
+            {
+              "scene_id": "hall",
+              "element_id": "listen"
+            }
+          ],
+          "visual_mode": "video",
+          "opening_frame": "Nia faces the closed gate.",
+          "closing_frame": "Nia turns her head toward the sound.",
+          "camera": {
+            "position": "West of the gate.",
+            "framing": "Medium.",
+            "angle": "Eye level.",
+            "focus": "The subject’s eyes."
+          },
+          "blocking": [
+            {
+              "character_id": "nia",
+              "position": "Left foreground.",
+              "facing": "Across the threshold."
+            }
+          ],
+          "performances": [
+            {
+              "start_ms": 250,
+              "end_ms": 2400,
+              "character_id": "nia",
+              "gesture": "Nia grips her sleeve and turns toward the gate.",
+              "expression": "Attentive.",
+              "mode": "movement"
+            }
+          ],
+          "cut": "Hold on the last look, then cut."
+        }
+      ],
+      "audio_cues": {
+        "dialogue": [
+          {
+            "id": "word",
+            "source_refs": [
+              {
+                "scene_id": "hall",
+                "element_id": "line"
+              }
+            ],
+            "speaker_id": "nia",
+            "text": "Wait.",
+            "delivery": "Quiet, short breath.",
+            "placement": "on_screen",
+            "start_ms": 2300,
+            "end_ms": 3200
+          }
+        ],
+        "effects": [
+          {
+            "id": "signal",
+            "name": "Whistle",
+            "direction": "A short muffled platform whistle.",
+            "source_refs": [
+              {
+                "scene_id": "hall",
+                "element_id": "whistle"
+              }
+            ],
+            "occurrences": [
+              {
+                "id": "once",
+                "start_ms": 800,
+                "end_ms": 1700
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "platform",
+      "title": "At the gate",
+      "source_scene_id": "platform",
+      "purpose": "Locate the source.",
+      "location_ref": "gate",
+      "lighting": "Same lamp, seen edge-on.",
+      "entry_state": "The gate is opening.",
+      "exit_state": "The conductor is visible.",
+      "shots": [
+        {
+          "id": "arrival", "stage": {"format":"genflow-stage","schema_version":1,"duration_ms":4000,"width":640,"height":360,"fps":24,"camera":[{"time_ms":0,"position_m":[0,1.55,2.6],"target_m":[0,1.25,0],"vertical_fov_deg":40}],"instances":[{"id":"gate","model":"gate","keyframes":[{"time_ms":0,"position_m":[0,0,0],"rotation_deg":[0,0,0]}]},{"id":"conductor","model":"conductor","keyframes":[{"time_ms":0,"position_m":[0.3,0,0],"rotation_deg":[0,0,0]}]}]},
+          "title": "reveal",
+          "purpose": "Reveal who owns the whistle.",
+          "duration_ms": 4000,
+          "source_refs": [
+            {
+              "scene_id": "platform",
+              "element_id": "reveal"
+            }
+          ],
+          "visual_mode": "video",
+          "opening_frame": "The conductor’s face first appears at the gate edge.",
+          "closing_frame": "The conductor is framed by the open gate.",
+          "camera": {
+            "position": "West of the gate.",
+            "framing": "Medium.",
+            "angle": "Eye level.",
+            "focus": "The subject’s eyes."
+          },
+          "blocking": [
+            {
+              "character_id": "conductor",
+              "position": "Right of the iron gate.",
+              "facing": "Across the threshold."
+            }
+          ],
+          "performances": [
+            {
+              "start_ms": 250,
+              "end_ms": 2400,
+              "character_id": "conductor",
+              "gesture": "Takes one step into the light.",
+              "expression": "Attentive.",
+              "mode": "movement"
+            }
+          ],
+          "cut": "Hold on the last look, then cut."
+        }
+      ]
+    }
+  ],
+  "review": {
+    "scene_id": "hall",
+    "findings": [
+      {
+        "element_id": "whistle",
+        "shot_id": "wait",
+        "issue": "The turn precedes the whistle in the draft.",
+        "correction": "Begin the head turn on the whistle."
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id":"gen_3d", "version":1, "kind":"function", "function":"gen_3d", "modality":"model3d",
+  "arguments":{
+    "type":"object", "additionalProperties":false,
+    "properties":{
+      "image":{"type":["string","null"],"minLength":1,"x-content-kind":"image","x-owner":"runtime","x-ui":{"hidden":true}},
+      "views":{"type":["object","null"],"additionalProperties":false,"x-owner":"runtime","x-ui":{"hidden":true},"properties":{
+        "front":{"type":"string","minLength":1},"left":{"type":"string","minLength":1},
+        "back":{"type":"string","minLength":1},"right":{"type":"string","minLength":1}}},
+      "service":{"type":"string","minLength":1,"default":"local-native","x-owner":"runtime","x-ui":{"hidden":true}},
+      "model":{"type":["string","null"],"minLength":1,"x-owner":"runtime","x-ui":{"hidden":true}},
+      "resolution":{"type":["integer","null"],"title":"Resolução 3D","description":"Resolução da grade de reconstrução."},
+      "rigging":{"type":"boolean","default":false,"title":"Gerar esqueleto humanoide","description":"Este adicional do Meshy tem custo extra."},
+      "directory":{"type":["string","null"],"x-owner":"runtime","x-ui":{"hidden":true}},
+      "label":{"type":["string","null"],"x-owner":"runtime","x-ui":{"hidden":true}},
+      "persist":{"type":"boolean","default":true,"x-owner":"runtime","x-ui":{"hidden":true}},
+      "timeout_api":{"type":"number","exclusiveMinimum":0,"x-default-by":{"field":"service","values":{"local-native":600,"fal":3600,"comfyui":3600}},"title":"Tempo máximo de reconstrução (s)","description":"Tempo em segundos para concluir a reconstrução. O limite global da execução também se aplica."},
+      "poll_interval":{"type":"number","exclusiveMinimum":0,"default":3,"x-owner":"runtime","x-ui":{"hidden":true}}
+    }
+  },
+  "inputs":{"image":"asset:image"}, "outputs":{"content":"asset:model3d"},
+  "studio":{"id":"model3d.generate","inputs":{"image":"asset:image","left":"asset:image","back":"asset:image","right":"asset:image"},"output":"model3d","execution":"inline","available":true}
+}

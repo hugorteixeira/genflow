@@ -4,7 +4,7 @@
 \alias{gen_storyboard_schema}
 \alias{gen_compile_storyboard}
 \alias{gen_storyboard_source}
-\title{Canonical audiovisual storyboard, version 1}
+\title{Canonical audiovisual storyboard, version 2}
 \usage{
 gen_storyboard_schema()
 

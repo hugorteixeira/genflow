@@ -120,16 +120,18 @@ gen_validate_agent_definition <- function(body, check_capabilities = TRUE, purpo
   }
   add <- function(code,path,message,id=NULL) errors[[length(errors)+1L]] <<- .gen_issue(code,path,message,id)
   object <- list(type="object"); text <- list(type="string")
+  source_schema <- if (is.list(body) && !is.null(body$storyboard)) gen_storyboard_schema() else object
   errors <- .gen_definition_shape(body,list(schema_version=list(type="integer",enum=list(1L)),
-    nodes=list(type="array",items=object),ui=object,storyboard=object),c("schema_version","nodes"))
+    nodes=list(type="array",items=object),ui=object,storyboard=source_schema),c("schema_version","nodes"))
   finish <- function(report=list(ports=list(),order=list(),pending=list())) {
     report$errors <- c(errors,report$errors); report$valid <- !length(report$errors); report$document <- body
     report$requirements <- c(requirements,report$requirements); report$ready <- report$valid && !length(report$requirements)
     report
   }
   if (!.gen_object(body)) return(finish())
-  if (!is.list(body$nodes) || !is.null(names(body$nodes)) || !length(body$nodes) || length(body$nodes)>100L) {
-    add("invalid_nodes","/nodes",gen_error_message("studio_node_count")); return(finish())
+  max_nodes <- gen_block_contracts("gen_validate_structure")$limits$max_nodes
+  if (!is.list(body$nodes) || !is.null(names(body$nodes)) || !length(body$nodes) || length(body$nodes) > max_nodes) {
+    add("invalid_nodes","/nodes",gen_error_message("studio_node_count", list(limit=max_nodes))); return(finish())
   }
   coordinates <- function(value,path,viewport=FALSE) {
     props <- list(x=list(type="number",minimum=-1e6,maximum=1e6),y=list(type="number",minimum=-1e6,maximum=1e6))
@@ -175,6 +177,19 @@ gen_validate_agent_definition <- function(body, check_capabilities = TRUE, purpo
     n <- report$document$nodes[[i]]; path <- paste0("/nodes/",i-1L)
     if (!.gen_object(n) || !.gen_scalar(n$id) || !nzchar(n$id) || !.gen_scalar(n$block) || !.gen_object(n$args)) next
     types <- lapply(n$inputs,function(ref) if (.gen_object(ref) && .gen_scalar(ref$node) && .gen_scalar(ref$port)) report$ports[[ref$node]][[ref$port]] else NULL)
+    check_asset <- function(id,kind,field) {
+      if (.gen_scalar(id) && !is.null(assets[[id]]) && !identical(assets[[id]]$kind,kind))
+        add("asset_kind",paste0(path,"/config/",field),gen_error_message("asset_kind"),n$id)
+    }
+    if (n$block=="model3d.generate" && .gen_scalar(n$args$mode) && n$args$mode %in% c("asset","image"))
+      check_asset(n$args$asset_id,if(n$args$mode=="asset") "model3d" else "image","asset_id")
+    if (n$block=="model3d.generate" && .gen_object(n$args$view_assets)) for (side in names(n$args$view_assets))
+      check_asset(n$args$view_assets[[side]],"image",paste0("view_assets/",side))
+    if (n$block=="stage3d.edit") {
+      check_asset(n$args$base_asset_id,"json","base_asset_id")
+      for (j in seq_along(n$args$models)) if (.gen_object(n$args$models[[j]]))
+        check_asset(n$args$models[[j]]$asset_id,"model3d",paste0("models/",j-1L,"/asset_id"))
+    }
     edit_field <- switch(n$block,scene="document",subworkflow="scene_edit")
     if (!is.null(edit_field) && .gen_object(n$args[[edit_field]]) && !length(.gen_scene_errors(n$args[[edit_field]],""))) {
       check_layer_asset <- function(layer, at_path) {
@@ -200,6 +215,16 @@ gen_validate_agent_definition <- function(body, check_capabilities = TRUE, purpo
           a <- n$args$ai[intersect(names(n$args$ai),c("service","model","parameters","contract_version","fixture"))]
           a$operation <- spec$operation
           if (!is.null(n$args$output_schema)) a$output_schema <- n$args$output_schema
+          if (!is.null(spec$screenplay_action)) {
+            action <- spec$screenplay_action
+            derived[[n$id]]$output_schema <- gen_screenplay_output_schema(action)
+            a$output_schema <- if (action == "develop") gen_screenplay_changes_schema() else derived[[n$id]]$output_schema
+          }
+          if (!is.null(spec$stage3d_action)) {
+            derived[[n$id]]$output_schema <- gen_3d_schema("stage")
+            a$output_schema <- derived[[n$id]]$output_schema
+          }
+          if (!is.null(spec$storyboard_action)) derived[[n$id]]$output_schema <- gen_storyboard_schema()
           derived[[n$id]]$agent <- gen_validate_agent_definition(a,check_capabilities,"authoring")$body
         }
       }
@@ -226,7 +251,7 @@ gen_validate_agent_definition <- function(body, check_capabilities = TRUE, purpo
     if (!.gen_object(n$args) || is.null(report$ports[[id]])) next
     incoming <- lapply(n$inputs,function(r) if (.gen_object(r) && .gen_scalar(r$node) && .gen_scalar(r$port)) schemas[[r$node]][r$port][[1L]] else NULL)
     out <- stats::setNames(rep(list(NULL),length(report$ports[[id]])),names(report$ports[[id]]))
-    if (n$block %in% c("input","content")) out[] <- rep(list(n$args$output_schema),length(out))
+    if (n$block %in% c("input","content")) out[] <- rep(list(derived[[id]]$output_schema %||% n$args$output_schema),length(out))
     if (n$block=="list" && length(incoming)) {
       if (!all(vapply(incoming,function(s) .gen_json_equal(s,incoming[[1L]]),logical(1))))
         add("mixed_schemas",paste0("/nodes/",i-1L,"/inputs"),gen_error_message("mixed_schemas"),id)
@@ -297,7 +322,7 @@ gen_validate_agent_definition <- function(body, check_capabilities = TRUE, purpo
   for (i in seq_along(manifest)) {
     a <- manifest[[i]]; path <- paste0("/assets/",i-1L)
     collect(.gen_definition_shape(a,list(key=list(type="string",pattern="\\S",maxLength=100),
-      kind=list(type="string",enum=as.list(c("text","json","image","audio","video","pdf"))),
+      kind=list(type="string",enum=as.list(c("text","json","image","audio","video","pdf","model3d"))),
       sha256=list(type="string",pattern="^[a-f0-9]{64}$")),c("key","kind","sha256")),path)
     if (.gen_object(a) && .gen_scalar(a$key)) {
       if (!is.null(assets[[a$key]])) add("duplicate_asset",paste0(path,"/key"),gen_error_message("duplicate_asset"))

@@ -18,10 +18,13 @@
   # Explicit codes take precedence over broad error types such as insufficient_quota.
   mappings <- c(credit_balance_exhausted="provider_credit_exhausted",insufficient_credits="provider_credit_exhausted",
     insufficient_credit="provider_credit_exhausted",insufficient_quota="provider_quota_exhausted",quota_exceeded="provider_quota_exhausted")
+  if (is.numeric(status) && isTRUE(status==403L) && .gen_scalar(body$detail) &&
+      startsWith(body$detail,"User is locked. Reason: Exhausted balance"))
+    values <- c("credit_balance_exhausted",values)
   known <- values[values %in% names(mappings)]
   valid <- is.numeric(status) && length(status)==1L && is.finite(status) && status>=100 && status<=599 && status==as.integer(status)
-  code <- if (!valid) "provider_response_invalid" else if (status==401) "provider_unauthorized" else if (status==403) "provider_forbidden" else
-    if (length(known)) unname(mappings[[known[[1L]]]]) else switch(as.character(status),
+  code <- if (!valid) "provider_response_invalid" else if (status==401) "provider_unauthorized" else
+    if (length(known)) unname(mappings[[known[[1L]]]]) else if (status==403) "provider_forbidden" else switch(as.character(status),
       `402`="provider_payment_required",`404`="provider_not_found",`429`="provider_rate_limit",
       if (status>=500) "provider_unavailable" else if (status==408) "provider_timeout" else "provider_request_rejected")
   uncertain <- !valid || status==408 || status>=500

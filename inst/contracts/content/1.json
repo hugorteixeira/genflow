@@ -13,7 +13,11 @@
           "voice",
           "music",
           "sfx",
-          "video"
+          "video",
+          "screenplay_extract",
+          "screenplay_analyze",
+          "screenplay_develop",
+          "stage3d_direction", "storyboard_decoupage"
         ],
         "x-ui": {
           "enum_labels": {
@@ -124,6 +128,12 @@
         },
         "title": "Adendos"
       },
+      "screenplay": {
+        "type": "object", "additionalProperties": false, "required": ["schema_version"],
+        "properties": {
+          "schema_version": {"type": "integer", "enum": [1]}
+        }
+      },
       "output_schema": {
         "type": [
           "object",
@@ -159,6 +169,40 @@
       "operation": "text.generate",
       "primary": "context",
       "primary_label": "Instrução para a IA"
+    },
+    "screenplay_extract": {
+      "label": "Extrair roteiro", "description": "Organize uma história em cenas e falas",
+      "output": "json", "sources": ["ai"], "roles": ["context_text", "context_image"],
+      "function": "gen_txt", "function_version": 2, "operation": "text.generate",
+      "primary": "context", "primary_type": "asset:text", "primary_label": "História original",
+      "screenplay_action": "extract"
+    },
+    "screenplay_analyze": {
+      "label": "Analisar roteiro", "description": "Encontre contradições, saltos e ações que faltam em cada cena",
+      "output": "json", "sources": ["ai"], "roles": ["context_text", "context_image"],
+      "function": "gen_txt", "function_version": 2, "operation": "text.generate",
+      "primary": "context", "primary_type": "asset:json|asset:text", "primary_label": "Roteiro",
+      "screenplay_action": "analyze"
+    },
+    "screenplay_develop": {
+      "label": "Desenvolver roteiro", "description": "Aplique as sugestões da análise e compare a proposta com o roteiro",
+      "output": "json", "sources": ["ai"], "roles": [],
+      "function": "gen_txt", "function_version": 2, "operation": "text.generate",
+      "primary": "context", "primary_type": "asset:json", "primary_label": "Análise do roteiro",
+      "screenplay_action": "develop"
+    },
+    "stage3d_direction": {
+      "label": "Dirigir palco com IA", "description": "Escreva alterações de câmera, marcações e atuação para um palco 3D",
+      "output": "json", "sources": ["ai"], "roles": ["context_text","context_image"],
+      "function": "gen_txt", "function_version": 2, "operation": "text.generate",
+      "primary": "context", "primary_label": "Orientação de direção", "stage3d_action": "direct"
+    },
+    "storyboard_decoupage": {
+      "label": "Decupar roteiro", "description": "Planeje, revise e prepare os planos de cada cena",
+      "output": "json", "sources": ["ai"], "roles": ["context_text", "context_image"],
+      "function": "gen_txt", "function_version": 2, "operation": "text.generate",
+      "primary": "context", "primary_type": "asset:json", "primary_label": "Roteiro aprovado",
+      "storyboard_action": "decoupage"
     },
     "image": {
       "label": "Imagem",

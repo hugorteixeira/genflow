@@ -81,7 +81,7 @@ gen_block_contracts <- function(block = NULL, version = NULL) {
 
 .gen_schema_keywords <- c("type", "properties", "required", "additionalProperties", "items", "enum",
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "pattern",
-  "minItems", "maxItems", "uniqueItems", "default", "title", "description", "$comment",
+  "minItems", "maxItems", "uniqueItems", "allOf", "if", "then", "else", "default", "title", "description", "$comment",
   "x-ui", "x-owner", "x-content-kind", "x-r-types", "x-default-by", "x-runtime-only")
 
 #' Validate the supported JSON Schema vocabulary
@@ -94,8 +94,19 @@ gen_check_schema <- function(schema) {
   errors <- list()
   add <- function(path, message) errors[[length(errors) + 1L]] <<- .gen_issue("invalid_schema", path, message)
   visit <- function(s, path = "", depth = 0L) {
+    if (.gen_scalar(s, "logical") && depth <= 32L) return()
     if (!.gen_object(s) || depth > 32L) { add(path, gen_error_message("schema_object")); return() }
     for (key in setdiff(names(s), .gen_schema_keywords)) add(.gen_pointer(path, key), gen_error_message("schema_keyword"))
+    if ("allOf" %in% names(s)) {
+      rules <- s$allOf
+      if (!is.list(rules) || !length(rules) || !is.null(names(rules))) {
+        add(.gen_pointer(path, "allOf"), gen_error_message("schema_all_of"))
+      } else {
+        for (i in seq_along(rules)) visit(rules[[i]], paste0(path, "/allOf/", i - 1L), depth + 1L)
+      }
+    }
+    for (key in intersect(c("if", "then", "else"), names(s)))
+      visit(s[[key]], .gen_pointer(path, key), depth + 1L)
     types <- unlist(s$type, use.names = FALSE)
     if ("type" %in% names(s) && (!length(types) || !is.character(types) || anyDuplicated(types) || !all(types %in% c("object","array","string","number","integer","boolean","null")))) add(path, gen_error_message("schema_type"))
     if (!is.null(s$properties)) {
@@ -124,6 +135,8 @@ gen_check_schema <- function(schema) {
 }
 
 .gen_schema_errors <- function(value, schema, path = "", portable = TRUE, depth = 0L, schema_path = "") {
+  if (identical(schema, TRUE)) return(list())
+  if (identical(schema, FALSE)) return(list(.gen_issue("schema_forbidden_value", path, schema_path = schema_path)))
   issue <- function(code, message = NULL, params = NULL, keyword = NULL) {
     e <- .gen_issue(code, path, message, params = params,
       schema_path = if (is.null(keyword)) schema_path else .gen_pointer(schema_path, keyword))
@@ -146,6 +159,16 @@ gen_check_schema <- function(schema) {
   if (length(types) && !any(vapply(types,matches,logical(1)))) return(error("invalid_type", params=list(expected_types=as.list(types), actual_type=.gen_value_type(value)), keyword="type"))
   errors <- list()
   add <- function(code, message = NULL, params = NULL, keyword = NULL) errors[[length(errors)+1L]] <<- issue(code, message, params, keyword)
+  for (i in seq_along(schema$allOf)) {
+    errors <- c(errors, .gen_schema_errors(value, schema$allOf[[i]], path, portable, depth + 1L,
+      paste0(schema_path, "/allOf/", i - 1L)))
+  }
+  if ("if" %in% names(schema)) {
+    condition <- .gen_schema_errors(value, schema[["if"]], path, portable, depth + 1L, paste0(schema_path, "/if"))
+    branch <- if (length(condition)) "else" else "then"
+    if (branch %in% names(schema)) errors <- c(errors, .gen_schema_errors(value, schema[[branch]], path,
+      portable, depth + 1L, .gen_pointer(schema_path, branch)))
+  }
   if (!is.null(schema$enum) && !any(vapply(schema$enum,function(x) .gen_json_equal(value,x),logical(1)))) {
     simple <- length(schema$enum) <= 20L && all(vapply(schema$enum,function(x)
       is.null(x) || (is.atomic(x) && length(x)==1L && nchar(as.character(x)) <= 80L),logical(1)))
@@ -319,6 +342,20 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
     doc <- args[[field]]
     if (!is.null(doc)) errors <- c(errors,.gen_scene_errors(doc,paste0("/args/",field)))
   }
+  if (!length(errors) && block=="gen_3d") {
+    profile <- NULL
+    if (usable("service") && !"model" %in% bound) {
+      profile <- tryCatch(.gen_3d_profile(args$service,args$model,args$resolution,args$rigging %||% FALSE),error=identity)
+      if (inherits(profile,"error")) add("model",conditionMessage(profile),"model3d_settings")
+    }
+    explicit <- !is.null(args$image) || "image" %in% bound
+    if (!"views" %in% bound && bindings_known) {
+      if (explicit == !is.null(args$views$front)) add("image","Forneça uma única vista frontal.","model3d_settings")
+      if (!is.null(profile) && !inherits(profile,"error") && length(args$views)+as.integer(explicit)>profile$max_views)
+        add("views","A quantidade de vistas excede o limite deste modelo.","model3d_settings")
+    }
+  }
+  if (!length(errors) && block %in% c("model3d.generate","stage3d.edit")) errors <- .gen_3d_args(block,args)
   if (!length(errors) && block %in% c("content","transcribe","judge","text.join")) {
     piece <- .gen_piece_check(block,args,version,check_capabilities)
     args <- piece$args; errors <- c(errors,piece$errors)

@@ -233,6 +233,7 @@ gen_model_favorites <- function(models = NULL, directory = NULL, catalog = NULL,
     }
     df$type <- as.character(df$type)
     for (i in seq_len(nrow(df))) if (!is.null(.gen_video_profile(df$service[[i]],df$model[[i]]))) df$type[[i]] <- "Video"
+    for (p in gen_3d_models()) df$type[df$service==p$service & df$model==p$model] <- "Model3D"
 
     if (!"pricing" %in% names(df)) {
       df$pricing <- NA_character_
