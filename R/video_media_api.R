@@ -1,28 +1,46 @@
 # OpenRouter queues a video job. Gemini URI delivery returns a file resource
 # which can be polled and downloaded independently after generation.
-.gen_remote_video_submit <- function(service,model,prompt,image,source_video,budget,reference_clip=NULL,reference_sound=NULL) {
+.gen_remote_video_submit <- function(service,model,prompt,image,source_video,budget,reference_clip=NULL,reference_sound=NULL,add_img=NULL,duration_seconds=NULL,aspect_ratio=NULL,resolution=NULL) {
+  routes <- Filter(function(r) identical(r$operation,"video.generate") && !is.null(r$transport), gen_model_routes(service,model))
+  limits <- if (length(routes)) routes[[1L]]$limits %||% list() else list()
   encode <- function(path,kind) {
     info <- .gen_video_probe(path,kind,budget())
     if (kind=="video" && info$bytes > 50*1024^2) stop("Source video exceeds 50 MiB.")
-    if(kind=="video" && model=="black-forest-labs/flux-video-edit" && info$duration_seconds>15) stop("Source video exceeds 15 seconds.")
+    max_s <- limits$max_video_seconds %||% if(model=="black-forest-labs/flux-video-edit") 15 else NULL
+    if(kind=="video" && !is.null(max_s) && info$duration_seconds > max_s + 0.05) stop(sprintf("Source video exceeds %s seconds.", max_s))
     if(kind=="video" && !grepl("mp4",info$container,fixed=TRUE)) stop("Use an MP4 source video.")
     .gen_video_upload(path,info,service,budget())
   }
+  extra_imgs <- if (is.null(add_img)) character() else as.character(unlist(add_img,use.names=FALSE))
   if(service=="openrouter") {
     body <- list(prompt=prompt,model=model)
     if(!is.null(image)) body$frame_images <- list(list(type="image_url",frame_type="first_frame",image_url=list(url=encode(image,"image"))))
-    if(!is.null(source_video)) body$input_references <- list(list(type="video_url",video_url=list(url=encode(source_video,"video"))))
-    if(!is.null(reference_clip)) body$input_references <- list(list(type="video_url",video_url=list(url=encode(reference_clip,"video"))))
-    if(!is.null(reference_sound)) body$input_references <- c(body$input_references,
-      list(list(type="audio_url",audio_url=list(url=encode(reference_sound,"audio")))))
+    refs <- list()
+    if(!is.null(source_video)) refs <- c(refs,list(list(type="video_url",video_url=list(url=encode(source_video,"video")))))
+    if(!is.null(reference_clip)) refs <- c(refs,list(list(type="video_url",video_url=list(url=encode(reference_clip,"video")))))
+    for(img in extra_imgs) refs <- c(refs,list(list(type="image_url",image_url=list(url=encode(img,"image")))))
+    if(!is.null(reference_sound)) refs <- c(refs,list(list(type="audio_url",audio_url=list(url=encode(reference_sound,"audio")))))
+    if(length(refs)) body$input_references <- refs
+    if(!is.null(duration_seconds)) body$duration <- as.integer(duration_seconds)
+    if(!is.null(aspect_ratio)) body$aspect_ratio <- aspect_ratio
+    if(!is.null(resolution)) body$resolution <- resolution
     x <- .gen_media_request(service,"POST","/api/v1/videos",body,budget())
     id <- x$id
   } else {
+    videos <- c(if(!is.null(source_video)) source_video, if(!is.null(reference_clip)) reference_clip)
+    images <- c(if(!is.null(image)) image, extra_imgs)
+    if(!is.null(limits$max_videos) && length(videos) > limits$max_videos)
+      stop(sprintf("This model accepts at most %d reference videos.", limits$max_videos))
+    if(!is.null(limits$max_images) && length(images) > limits$max_images)
+      stop(sprintf("This model accepts at most %d reference images.", limits$max_images))
     parts <- list(list(type="text",text=prompt))
-    if(!is.null(image)) parts <- c(parts,list(.gen_inline_part(encode(image,"image"),"image")))
-    if(!is.null(source_video)) parts <- c(parts,list(.gen_inline_part(encode(source_video,"video"),"video")))
-    x <- .gen_media_request(service,"POST","/v1beta/interactions",list(model=model,input=parts,
-      response_format=list(type="video",delivery="uri")),budget())
+    for(v in videos) parts <- c(parts,list(.gen_inline_part(encode(v,"video"),"video")))
+    for(img in images) parts <- c(parts,list(.gen_inline_part(encode(img,"image"),"image")))
+    rf <- list(type="video",delivery="uri")
+    if(!is.null(aspect_ratio)) rf$aspect_ratio <- aspect_ratio
+    if(!is.null(duration_seconds)) rf$duration <- paste0(as.integer(duration_seconds),"s")
+    if(!is.null(resolution)) rf$resolution <- resolution
+    x <- .gen_media_request(service,"POST","/v1beta/interactions",list(model=model,input=parts,response_format=rf),budget())
     uri <- .gen_interaction_output(x,"video")$uri
     if(!.gen_scalar(uri) || !grepl("^(https://generativelanguage[.]googleapis[.]com/v1beta/)?files/[a-zA-Z0-9_-]+$",uri)) stop("Invalid Gemini file receipt.")
     id <- sub("^.*/","",uri)

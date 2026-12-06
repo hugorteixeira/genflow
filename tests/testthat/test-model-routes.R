@@ -101,3 +101,17 @@ test_that("editing and raster delivery follow the image endpoint schema", {
   expect_true(.gen_match_routes(row("png"),"image.generate","add_img",TRUE)$compatible)
   expect_false(.gen_match_routes(row("svg"),"image.generate","add_img",TRUE)$compatible)
 })
+
+test_that("fal discovery resolves aliased OpenAPI paths and reviewed video routes accept reference images", {
+  json_schema <- function(schema) list(content=list("application/json"=list(schema=schema)))
+  post <- list(requestBody=json_schema(list(properties=list(prompt=list(type="string")))),
+    responses=list("200"=json_schema(list(properties=list(video=list(type="object"))))))
+  item <- list(endpoint_id="vendor/model/v1",metadata=list(category="text-to-video"),
+    openapi=list(paths=list("/fal-ai/model/v1"=list(post=post))))
+  routes <- .gen_fal_routes(item)
+  expect_identical(routes[[1]]$transport,"fal")
+  expect_true(gen_model_match("gemini","gemini-omni-1.2-flash","video.generate",c("reference_clip","add_img","image"))$compatible)
+  expect_true(gen_model_match("fal","google/gemini-omni-flash/v1.2/reference-to-video","video.generate",c("reference_clip","add_img"))$compatible)
+  expect_true(gen_model_match("fal","kling/v4/video-to-video/edit","video.generate",c("source_video","add_img","image"))$compatible)
+  expect_true(gen_model_match("fal","bytedance/seedance-2.5/flash/reference-to-video","video.generate",c("reference_clip","add_img"))$compatible)
+})

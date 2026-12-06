@@ -50,6 +50,26 @@
     supported <- if(block=="gen_txt") isTRUE(unname(cap$adapter_features["vision"])) else isTRUE(cap$image_references$supported)
     if (!is.null(cap) && !supported) fixed("add_img",list(NULL),"image_not_supported")
   }
+  if (block == "gen_video" && !"model" %in% bound && .gen_scalar(args$model)) {
+    routes <- Filter(function(r) identical(r$operation,"video.generate") && !is.null(r$transport), gen_model_routes(service,args$model))
+    if (length(routes)) {
+      supported_inputs <- unique(unlist(lapply(routes,`[[`,"inputs"),use.names=FALSE))
+      for (key in c("image","add_img","audio","source_video","reference_clip","reference_sound"))
+        if (!key %in% supported_inputs) fixed(key,list(NULL),"unsupported_model_inputs")
+      collect <- function(keys) unique(unlist(lapply(routes,function(r) unlist(r$limits[keys],use.names=FALSE)),use.names=FALSE))
+      res <- tolower(as.character(collect(c("resolutions","supported_resolutions"))))
+      res <- intersect(res,c("360p","480p","720p","1080p","4k"))
+      if (length(res)) put("resolution",list(enum=c(list(NULL),as.list(res))),"invalid_combination")
+      else fixed("resolution",list(NULL),"invalid_combination")
+      ratios <- intersect(as.character(collect(c("aspect_ratios","supported_aspect_ratios"))),c("16:9","9:16","1:1","4:3","3:4","21:9"))
+      if (length(ratios)) put("aspect_ratio",list(enum=c(list(NULL),as.list(ratios))),"invalid_combination")
+      else fixed("aspect_ratio",list(NULL),"invalid_combination")
+      durs <- suppressWarnings(as.integer(collect(c("durations","supported_durations"))))
+      durs <- durs[!is.na(durs) & durs >= 2L]
+      if (length(durs)) put("duration_seconds",list(minimum=min(durs),maximum=max(durs)),"invalid_combination")
+      else fixed("duration_seconds",list(NULL),"invalid_combination")
+    }
+  }
   if (block == "gen_txt") {
     if (service != "openai") fixed("max_output_tokens", list(NULL), "invalid_combination", "only_openai_tokens")
     if (!service %in% c("ollama", "llamacpp")) fixed("base_url", list(NULL), "invalid_combination", "only_local_base_url")

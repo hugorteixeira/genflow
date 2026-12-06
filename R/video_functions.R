@@ -94,18 +94,22 @@
 #' @param timeout_api Total time budget in seconds.
 #' @param poll_interval Poll interval in seconds.
 #' @param persist Save the output in the requested directory.
+#' @param add_img Optional character vector/list of additional visual reference images (characters, scenery, style).
+#' @param duration_seconds Optional output duration in seconds when supported by the model.
+#' @param aspect_ratio Optional output aspect ratio (e.g. `"16:9"`, `"9:16"`) when supported by the model.
+#' @param resolution Optional output resolution tier (e.g. `"360p"`, `"720p"`, `"1080p"`, `"4k"`) when supported by the model.
 #' @param ... Named agent overrides.
 #' @return A common Genflow result. A video_receipt permits recovery without submission.
 #' @export
 gen_video <- function(prompt, ...) { if(missing(prompt)) return(gen_video.default(...)); UseMethod('gen_video') }
 #' @rdname gen_video
 #' @export
-gen_video.default <- function(prompt,image=NULL,audio=NULL,service='fal',model=NULL,add=NULL,directory=NULL,label=NULL,timeout_api=1800,poll_interval=3,persist=TRUE,source_video=NULL,reference_clip=NULL,reference_sound=NULL,...) {
+gen_video.default <- function(prompt,image=NULL,audio=NULL,service='fal',model=NULL,add=NULL,directory=NULL,label=NULL,timeout_api=1800,poll_interval=3,persist=TRUE,source_video=NULL,reference_clip=NULL,reference_sound=NULL,add_img=NULL,duration_seconds=NULL,aspect_ratio=NULL,resolution=NULL,...) {
   withCallingHandlers({
     .gen_internal_validate('gen_video',version=1L)
     started <- Sys.time(); receipt <- NULL; completed <- FALSE
     result <- tryCatch({
-      receipt <- gen_video_submit(prompt,image,audio,service,model,add,timeout=min(120,timeout_api),source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound)
+      receipt <- gen_video_submit(prompt,image,audio,service,model,add,timeout=min(120,timeout_api),source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound,add_img=add_img,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution)
       repeat {
         left <- timeout_api-as.numeric(difftime(Sys.time(),started,units='secs'))
         if(left<=0) stop('Video deadline reached; resume using the retained receipt.')
@@ -131,31 +135,66 @@ gen_video.genflow_agent <- function(prompt,...) {
 #' @param timeout Submission time budget in seconds.
 #' @return A portable receipt without credentials or input media.
 #' @export
-gen_video_submit <- function(prompt,image=NULL,audio=NULL,service='fal',model=NULL,add=NULL,timeout=120,source_video=NULL,reference_clip=NULL,reference_sound=NULL) {
-  .gen_video_submit(prompt,image,audio,service,model,add,timeout,source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound)
+gen_video_submit <- function(prompt,image=NULL,audio=NULL,service='fal',model=NULL,add=NULL,timeout=120,source_video=NULL,reference_clip=NULL,reference_sound=NULL,add_img=NULL,duration_seconds=NULL,aspect_ratio=NULL,resolution=NULL) {
+  .gen_video_submit(prompt,image,audio,service,model,add,timeout,source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound,add_img=add_img,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution)
 }
-.gen_video_submit <- function(prompt,image,audio,service,model,add=NULL,timeout=120,request=.gen_video_http,source_video=NULL,reference_clip=NULL,reference_sound=NULL) {
-  checked <- gen_validate_call('gen_video',list(prompt=prompt,image=image,audio=audio,source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound,service=service,model=model,add=add),1L)
+.gen_video_submit <- function(prompt,image,audio,service,model,add=NULL,timeout=120,request=.gen_video_http,source_video=NULL,reference_clip=NULL,reference_sound=NULL,add_img=NULL,duration_seconds=NULL,aspect_ratio=NULL,resolution=NULL) {
+  add_img_paths <- if (is.null(add_img)) NULL else as.character(unlist(add_img,use.names=FALSE))
+  if (length(add_img_paths) == 0L) add_img_paths <- NULL
+  add_img_arg <- if (is.null(add_img_paths)) NULL else if (length(add_img_paths) == 1L) add_img_paths[[1L]] else as.list(add_img_paths)
+  checked <- gen_validate_call('gen_video',list(prompt=prompt,image=image,add_img=add_img_arg,audio=audio,source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution,service=service,model=model,add=add),1L)
   if(!checked$valid) .gen_validation_stop(checked$errors,'gen_video')
   service <- checked$args$service; model <- checked$args$model
   .gen_sound_tools(); budget <- .gen_image_budget(timeout)
   prompt <- .genflow_prepare_prompt(prompt,add)
-  if(service %in% c("openrouter","gemini")) return(.gen_remote_video_submit(service,model,prompt,image,source_video,budget,reference_clip,reference_sound))
-  files <- Filter(Negate(is.null),list(image=image,audio=audio,source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound))
+  if(service %in% c("openrouter","gemini"))
+    return(.gen_remote_video_submit(service,model,prompt,image,source_video,budget,reference_clip,reference_sound,
+      add_img=add_img_paths,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution))
+  files <- Filter(Negate(is.null),list(image=image,add_img=add_img_paths,audio=audio,source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound))
   routes <- gen_model_routes(service,model)
   eligible <- Filter(function(r) .gen_match_routes(list(r),"video.generate",names(files),TRUE)$compatible,routes)
   if(!length(eligible)) stop("Unsupported video inputs.")
   route <- eligible[[1L]]; profile <- .gen_video_profile(service,model)
-  wire <- route$limits$wire %||% profile %||% list()
-  info <- lapply(names(files),function(role) .gen_video_probe(files[[role]],if(role=="source_video") "video" else role,budget()))
-  names(info) <- names(files); au <- info$audio
-  if(!is.null(au) && au$duration_seconds > (route$limits$max_seconds %||% Inf)) stop("Speech input exceeds the model limit.")
-  input <- list(prompt=prompt)
+  limits <- route$limits %||% list()
+  wire <- limits$wire %||% profile %||% list()
+  array_fields <- unlist(limits$array_fields,use.names=FALSE)
+  n_images <- length(unlist(files$image)) + length(unlist(files$add_img))
+  if (!is.null(limits$max_images) && n_images > limits$max_images)
+    stop(sprintf("This model accepts at most %d reference images.", limits$max_images))
+  n_videos <- length(unlist(files$source_video)) + length(unlist(files$reference_clip))
+  if (!is.null(limits$max_videos) && n_videos > limits$max_videos)
+    stop(sprintf("This model accepts at most %d reference videos.", limits$max_videos))
+  probe_kind <- function(role) if(role %in% c("source_video","reference_clip")) "video" else if(role %in% c("audio","reference_sound")) "audio" else "image"
+  input <- c(list(prompt=prompt), limits$defaults %||% list())
+  au <- NULL
   for(role in names(files)) {
     field <- wire[[role]]
     if(is.null(field)) stop("No wire mapping for the supplied media.")
-    input[[field]] <- .gen_video_upload(files[[role]],info[[role]],service,budget(),request)
+    paths <- as.character(unlist(files[[role]],use.names=FALSE))
+    kind <- probe_kind(role)
+    metas <- lapply(paths,.gen_video_probe,kind=kind,timeout=budget())
+    if (role == "audio") {
+      au <- metas[[1L]]
+      if (au$duration_seconds > (limits$max_seconds %||% Inf)) stop("Speech input exceeds the model limit.")
+    }
+    if (kind == "video") {
+      for (m in metas) {
+        if (!is.null(limits$min_video_seconds) && m$duration_seconds < limits$min_video_seconds - 0.05)
+          stop(sprintf("Video input (%.1fs) is shorter than the minimum required by this model (%ss).", m$duration_seconds, limits$min_video_seconds))
+        if (!is.null(limits$max_video_seconds) && m$duration_seconds > limits$max_video_seconds + 0.05)
+          stop(sprintf("Video input (%.1fs) exceeds the maximum allowed by this model (%ss).", m$duration_seconds, limits$max_video_seconds))
+        if ((!is.null(limits$min_width) && m$width < limits$min_width) || (!is.null(limits$min_height) && m$height < limits$min_height))
+          stop(sprintf("Video input (%dx%d) is smaller than the minimum resolution required by this model (%dx%d).", m$width, m$height, limits$min_width %||% 0L, limits$min_height %||% 0L))
+      }
+    }
+    uris <- lapply(seq_along(paths),function(i) .gen_video_upload(paths[[i]],metas[[i]],service,budget(),request))
+    if (field %in% array_fields) input[[field]] <- c(input[[field]] %||% list(), uris)
+    else input[[field]] <- uris[[1L]]
   }
+  if (!is.null(duration_seconds))
+    input$duration <- if (identical(limits$duration_type,"string")) as.character(as.integer(duration_seconds)) else as.integer(duration_seconds)
+  if (!is.null(aspect_ratio)) input$aspect_ratio <- aspect_ratio
+  if (!is.null(resolution)) input$resolution <- resolution
   body <- if(service=='fal') input else list(input=input)
   url <- if(service=='fal') paste0('https://queue.fal.run/',model) else paste0('https://api.replicate.com/v1/models/',model,'/predictions')
   if(service=="replicate" && !is.null(route$revision)) {

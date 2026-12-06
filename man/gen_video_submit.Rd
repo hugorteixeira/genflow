@@ -14,7 +14,11 @@ gen_video_submit(
   timeout = 120,
   source_video = NULL,
   reference_clip = NULL,
-  reference_sound = NULL
+  reference_sound = NULL,
+  add_img = NULL,
+  duration_seconds = NULL,
+  aspect_ratio = NULL,
+  resolution = NULL
 )
 }
 \arguments{
@@ -37,6 +41,14 @@ gen_video_submit(
 \item{reference_clip}{Optional visual reference clip for video generation.}
 
 \item{reference_sound}{Optional audio reference accompanying a reference clip.}
+
+\item{add_img}{Optional character vector/list of additional visual reference images (characters, scenery, style).}
+
+\item{duration_seconds}{Optional output duration in seconds when supported by the model.}
+
+\item{aspect_ratio}{Optional output aspect ratio (e.g. \code{"16:9"}, \code{"9:16"}) when supported by the model.}
+
+\item{resolution}{Optional output resolution tier (e.g. \code{"360p"}, \code{"720p"}, \code{"1080p"}, \code{"4k"}) when supported by the model.}
 }
 \value{
 A portable receipt without credentials or input media.

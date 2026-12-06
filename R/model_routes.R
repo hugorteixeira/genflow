@@ -22,8 +22,62 @@
       return(list(make("image")))
     if (model=="black-forest-labs/flux-video-edit") return(list(make("source_video","source_video",list(max_seconds=15,max_bytes=50*1024^2))))
   }
+  if (service=="fal" && model %in% c("google/gemini-omni-flash/v1.2/reference-to-video","google/gemini-omni-flash/v1.1/reference-to-video"))
+    return(list(make(c("image","add_img","reference_clip","source_video"),character(),list(
+      wire=list(image="image_urls",add_img="image_urls",reference_clip="reference_video_urls",source_video="reference_video_urls"),
+      array_fields=list("image_urls","reference_video_urls"),
+      max_images=10L,max_videos=3L,max_video_seconds=15,
+      durations=as.list(if (grepl("v1.2",model,fixed=TRUE)) 3:15 else 3:10),duration_type="integer",
+      aspect_ratios=list("16:9","9:16"),resolutions=list("360p","720p","1080p","4k"),
+      prompt_syntax="positional"))))
+  if (service=="fal" && model %in% c(
+    "fal-ai/kling-video/o3/pro/video-to-video/edit","fal-ai/kling-video/o3/standard/video-to-video/edit",
+    "fal-ai/kling-video/o3/pro/video-to-video/reference","fal-ai/kling-video/o3/standard/video-to-video/reference"
+  )) {
+    lim <- list(
+      wire=list(source_video="video_url",reference_clip="video_url",add_img="image_urls"),
+      array_fields=list("image_urls"),
+      max_images=4L,min_video_seconds=3,max_video_seconds=15,min_width=720L,min_height=720L,
+      durations=as.list(3:15),duration_type="string",aspect_ratios=list("16:9","9:16","1:1"),
+      defaults=list(keep_audio=FALSE),prompt_syntax="at_tags")
+    return(list(make(c("source_video","add_img"),"source_video",lim),
+                make(c("reference_clip","add_img"),"reference_clip",lim)))
+  }
+  if (service=="fal" && model=="kling/v4/video-to-video/edit") {
+    lim <- list(
+      wire=list(source_video="video_url",reference_clip="video_url",image="start_image_url",add_img="image_urls"),
+      array_fields=list("image_urls"),
+      max_images=10L,min_video_seconds=3,max_video_seconds=30,min_width=700L,min_height=700L,
+      durations=as.list(3:30),duration_type="integer",
+      aspect_ratios=list("16:9","9:16","1:1","4:3","3:4","21:9"),resolutions=list("720p","1080p","4k"),
+      defaults=list(keep_audio=FALSE),prompt_syntax="at_tags")
+    return(list(make(c("source_video","image","add_img"),"source_video",lim),
+                make(c("reference_clip","image","add_img"),"reference_clip",lim)))
+  }
+  if (service=="fal" && model=="kling/v4/reference-to-video")
+    return(list(make(c("reference_clip","source_video","image","add_img"),character(),list(
+      wire=list(reference_clip="video_urls",source_video="video_urls",image="start_image_url",add_img="image_urls"),
+      array_fields=list("video_urls","image_urls"),
+      max_images=10L,max_videos=5L,min_video_seconds=3,max_video_seconds=30,
+      durations=as.list(3:30),duration_type="integer",
+      aspect_ratios=list("16:9","9:16","1:1","4:3","3:4","21:9"),resolutions=list("720p","1080p","4k"),
+      defaults=list(keep_audio=FALSE),prompt_syntax="at_tags"))))
+  if (service=="fal" && model %in% c("bytedance/seedance-2.5/us/reference-to-video","bytedance/seedance-2.5/flash/reference-to-video")) {
+    flash <- grepl("/flash/",model,fixed=TRUE)
+    return(list(make(c("reference_clip","source_video","image","add_img","reference_sound"),character(),list(
+      wire=list(reference_clip="video_urls",source_video="video_urls",image="image_urls",add_img="image_urls",reference_sound="audio_urls"),
+      array_fields=list("video_urls","image_urls","audio_urls"),
+      max_images=10L,max_videos=if(flash) 5L else 10L,
+      durations=as.list(4:30),duration_type="string",
+      aspect_ratios=list("16:9","9:16","1:1","4:3","3:4","21:9"),
+      resolutions=if(flash) list("480p","720p") else list("480p","720p","1080p","4k"),
+      defaults=list(task="reference"),prompt_syntax="at_tags"))))
+  }
   if (service=="gemini" && model=="gemini-omni-1.2-flash")
-    return(list(make("image"), make("source_video","source_video")))
+    return(list(make(c("image","add_img","source_video","reference_clip"),character(),list(
+      max_images=6L,max_videos=3L,max_video_seconds=15,
+      durations=as.list(3:15),aspect_ratios=list("16:9","9:16"),
+      resolutions=list("360p","720p","1080p","4k"),prompt_syntax="positional"))))
   list()
 }
 
@@ -177,7 +231,14 @@ gen_model_routes <- function(service,model,directory=NULL) {
         return(jsonlite::read_json(path,simplifyVector=FALSE))
     }
   }
-  if(length(routes)) routes else .gen_reviewed_routes(service,model)
+  reviewed <- .gen_reviewed_routes(service,model)
+  if (length(reviewed) && identical(reviewed[[1L]]$operation,"video.generate") && !is.null(reviewed[[1L]]$transport)) {
+    if (length(routes) && !is.null(routes[[1L]]$revision)) {
+      for (i in seq_along(reviewed)) if (is.null(reviewed[[i]]$revision)) reviewed[[i]]$revision <- routes[[1L]]$revision
+    }
+    return(reviewed)
+  }
+  if(length(routes)) routes else reviewed
 }
 
 #' Match the actual piece inputs against documented model routes

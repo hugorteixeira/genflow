@@ -119,7 +119,7 @@
       params <- c(list(service=checked$body$service,model=checked$body$model),a$parameters %||% list())
       duplicate <- intersect(bound,names(params))
       for (key in duplicate) if (is.null(params[[key]])) params[key] <- NULL
-      if (check_capabilities && "add_img" %in% bound) {
+      if (check_capabilities && "add_img" %in% bound && spec[["function"]] %in% c("gen_txt","gen_img")) {
         cap <- tryCatch(gen_capabilities(a$service,a$model),error=function(e) NULL)
         support <- if(spec[["function"]]=="gen_txt") isTRUE(unname(cap$adapter_features["vision"])) else isTRUE(cap$image_references$supported)
         if (!support) add("image_not_supported","/additions")

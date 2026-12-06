@@ -281,6 +281,7 @@
       "roles": [
         "context_text",
         "video_image",
+        "reference_image",
         "video_audio",
         "source_video",
         "reference_clip",

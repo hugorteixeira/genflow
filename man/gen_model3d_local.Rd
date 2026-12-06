@@ -28,7 +28,7 @@ gen_model3d_local(
 }
 \value{
 A standard generation result. On success response_value is the local
-  path of a textured GLB. log_path identifies the process log when available.
+path of a textured GLB. log_path identifies the process log when available.
 }
 \description{
 Uses the trellis.cpp CLI directly. The default installation is under

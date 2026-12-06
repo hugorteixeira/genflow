@@ -96,9 +96,9 @@ front either here or through image. All views should depict the same pose.}
 }
 \value{
 gen_3d and gen_3d_collect return a common Genflow result with a GLB
-  path. Remote operations retain model3d_receipt. gen_3d_models returns
-  supported profiles, preflight reports readiness, submit returns a receipt,
-  and poll returns its state.
+path. Remote operations retain model3d_receipt. gen_3d_models returns
+supported profiles, preflight reports readiness, submit returns a receipt,
+and poll returns its state.
 }
 \description{
 The model catalog and view names come from the model3d.generate contract.

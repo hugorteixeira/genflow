@@ -151,14 +151,19 @@
 
 .gen_fal_routes <- function(x) {
   model <- x$endpoint_id; spec <- x$openapi
-  post <- spec$paths[[paste0("/",model)]]$post
+  post_path <- paste0("/",model)
+  post <- spec$paths[[post_path]]$post
+  if (is.null(post)) {
+    candidates <- Filter(function(p) !is.null(spec$paths[[p]]$post),names(spec$paths))
+    if (length(candidates)) { post_path <- candidates[[1L]]; post <- spec$paths[[post_path]]$post }
+  }
   resolve <- function(schema) {
     ref <- schema[["$ref"]]
     if(is.null(ref)) return(schema)
     spec$components$schemas[[sub("^#/components/schemas/","",ref)]]
   }
   input <- resolve(post$requestBody$content[["application/json"]]$schema)
-  out <- spec$paths[[paste0("/",model,"/requests/{request_id}")]]$get$responses[["200"]]$content[["application/json"]]$schema
+  out <- spec$paths[[paste0(post_path,"/requests/{request_id}")]]$get$responses[["200"]]$content[["application/json"]]$schema
   output <- resolve(out %||% post$responses[["200"]]$content[["application/json"]]$schema)
   if (!length(input$properties) || is.null(output)) stop("Incomplete fal OpenAPI schema.")
   .gen_schema_media("fal",model,input,output,x$metadata$category,

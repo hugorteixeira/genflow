@@ -163,6 +163,69 @@
           "hidden": true
         }
       },
+      "add_img": {
+        "type": [
+          "string",
+          "array",
+          "null"
+        ],
+        "pattern": "\\S",
+        "items": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "default": null,
+        "title": "Referências visuais",
+        "x-content-kind": "image",
+        "x-owner": "runtime",
+        "x-ui": {
+          "hidden": true
+        }
+      },
+      "duration_seconds": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 2,
+        "maximum": 30,
+        "default": null,
+        "title": "Duração (s)",
+        "description": "Opcional. Quando vazio, segue a duração do vídeo-guia ou o padrão do modelo."
+      },
+      "aspect_ratio": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          null,
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "21:9"
+        ],
+        "default": null,
+        "title": "Proporção"
+      },
+      "resolution": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          null,
+          "360p",
+          "480p",
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "default": null,
+        "title": "Resolução"
+      },
       "reference_sound": {
         "type": [
           "string",
@@ -188,6 +251,7 @@
   "inputs": {
     "prompt": "asset:text|asset:json",
     "image": "asset:image",
+    "add_img": "asset:image|list:image",
     "audio": "asset:audio",
     "source_video": "asset:video",
     "reference_clip": "asset:video",
@@ -201,6 +265,7 @@
     "inputs": {
       "text": "text|json",
       "image": "image",
+      "add_img": "asset:image|list:image",
       "audio": "audio",
       "source_video": "video",
       "reference_clip": "video",
@@ -211,6 +276,7 @@
     "available": true,
     "bindings": {
       "image": "image",
+      "add_img": "add_img",
       "audio": "audio",
       "source_video": "source_video",
       "reference_clip": "reference_clip",

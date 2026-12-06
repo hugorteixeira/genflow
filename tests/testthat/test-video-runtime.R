@@ -210,3 +210,57 @@ test_that('video.render contract and gen_video_render support multi-scene compos
   expect_true(rendered_scene$video$has_audio)
   expect_equal(rendered_scene$video$duration_seconds, 1.2, tolerance = 0.2)
 })
+
+test_that('Gemini Omni 1.2 Flash and FAL reference-to-video combine a 3D guide clip with multiple reference images', {
+  f <- video_files()
+  img2 <- tempfile(fileext = '.png'); on.exit(unlink(img2), add = TRUE)
+  processx::run('ffmpeg', c('-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x64', '-frames:v', '1', '-threads', '1', img2))
+
+  # 1) Direct Gemini Interactions API
+  gem_calls <- list()
+  testthat::local_mocked_bindings(.gen_media_request = function(service, method, path, body = NULL, timeout = 60, ...) {
+    gem_calls[[length(gem_calls) + 1L]] <<- list(service = service, method = method, path = path, body = body)
+    list(steps = list(list(type = 'model_output', content = list(list(type = 'video', uri = 'files/vid-omni-1')))))
+  }, .package = 'genflow')
+  rec_gem <- gen_video_submit('Seguir o guia 3D', image = f$image, add_img = c(img2), reference_clip = f$video,
+    duration_seconds = 5L, aspect_ratio = '16:9', resolution = '720p', service = 'gemini', model = 'gemini-omni-1.2-flash')
+  expect_identical(rec_gem$id, 'vid-omni-1')
+  b <- gem_calls[[1L]]$body
+  expect_identical(vapply(b$input, `[[`, character(1), 'type'), c('text', 'video', 'image', 'image'))
+  expect_identical(b$response_format, list(type = 'video', delivery = 'uri', aspect_ratio = '16:9', duration = '5s', resolution = '720p'))
+
+  # 2) FAL google/gemini-omni-flash/v1.2/reference-to-video
+  fal_calls <- list()
+  http <- function(service, method, url, body = NULL, timeout = 60, ...) {
+    fal_calls[[length(fal_calls) + 1L]] <<- list(url = url, body = body)
+    list(request_id = 'fal-omni-1')
+  }
+  rec_fal <- genflow:::.gen_video_submit('Seguir o guia 3D', image = NULL, audio = NULL, service = 'fal',
+    model = 'google/gemini-omni-flash/v1.2/reference-to-video', request = http,
+    reference_clip = f$video, add_img = c(f$image, img2), duration_seconds = 4L, aspect_ratio = '16:9', resolution = '360p')
+  expect_identical(rec_fal$id, 'fal-omni-1')
+  fb <- fal_calls[[1L]]$body
+  expect_length(fb$reference_video_urls, 1L)
+  expect_length(fb$image_urls, 2L)
+  expect_identical(fb$duration, 4L)
+  expect_identical(fb$aspect_ratio, '16:9')
+  expect_identical(fb$resolution, '360p')
+
+  # 3) FAL kling/v4/video-to-video/edit rejects undersized videos cleanly in preflight
+  expect_error(
+    genflow:::.gen_video_submit('Editar com guia', image = f$image, audio = NULL, service = 'fal',
+      model = 'kling/v4/video-to-video/edit', request = http, source_video = f$video, add_img = c(img2)),
+    'shorter than the minimum|smaller than the minimum'
+  )
+
+  # 4) Block configuration exposes only supported media roles and options for gemini-omni-1.2-flash
+  cfg <- gen_block_configuration('gen_video', 'gemini', 'gemini-omni-1.2-flash')
+  expect_true(cfg$valid)
+  expect_false(isTRUE(cfg$arguments$properties$reference_clip[['x-ui']]$disabled))
+  expect_false(isTRUE(cfg$arguments$properties$add_img[['x-ui']]$disabled))
+  expect_true(isTRUE(cfg$arguments$properties$audio[['x-ui']]$disabled))
+  expect_true(isTRUE(cfg$arguments$properties$reference_sound[['x-ui']]$disabled))
+  expect_true('360p' %in% unlist(cfg$arguments$properties$resolution$enum))
+  expect_identical(cfg$arguments$properties$duration_seconds$minimum, 3L)
+  expect_identical(cfg$arguments$properties$duration_seconds$maximum, 15L)
+})
