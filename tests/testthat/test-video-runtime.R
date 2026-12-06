@@ -263,4 +263,17 @@ test_that('Gemini Omni 1.2 Flash and FAL reference-to-video combine a 3D guide c
   expect_true('360p' %in% unlist(cfg$arguments$properties$resolution$enum))
   expect_identical(cfg$arguments$properties$duration_seconds$minimum, 3L)
   expect_identical(cfg$arguments$properties$duration_seconds$maximum, 15L)
+
+  # 5) Gemini file receipts accept :download?alt=media, /download/v1beta/files/, outputs[], and reject foreign origins
+  for (reply in list(
+    list(output_video = list(uri = 'https://generativelanguage.googleapis.com/v1beta/files/vid_dl_1:download?alt=media')),
+    list(outputs = list(list(type = 'video', file_uri = 'https://generativelanguage.googleapis.com/download/v1beta/files/vid_dl_2:download?alt=media'))),
+    list(output_video = list(download_uri = 'files/vid_dl_3'))
+  )) {
+    testthat::local_mocked_bindings(.gen_media_request = function(...) reply, .package = 'genflow')
+    rec_var <- gen_video_submit('Seguir o guia 3D', reference_clip = f$video, service = 'gemini', model = 'gemini-omni-1.2-flash')
+    expect_match(rec_var$id, '^vid_dl_[123]$')
+  }
+  testthat::local_mocked_bindings(.gen_media_request = function(...) list(output_video = list(uri = 'https://evil.example/v1beta/files/vid_bad')), .package = 'genflow')
+  expect_error(gen_video_submit('Seguir o guia 3D', reference_clip = f$video, service = 'gemini', model = 'gemini-omni-1.2-flash'), 'Invalid Gemini file receipt')
 })

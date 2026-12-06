@@ -23,6 +23,7 @@
   if(!is.null(result)) return(result)
   for(step in reply$steps) if(identical(step$type,"model_output"))
     for(part in step$content) if(identical(part$type,kind)) return(part)
+  for(part in reply$outputs) if(identical(part$type,kind)) return(part)
   .gen_stop("provider_response_invalid",stage="output_validation",outcome="succeeded")
 }
 .gen_inline_part <- function(uri,type) list(type=type,mime_type=sub("^data:([^;]+);.*","\\1",uri),

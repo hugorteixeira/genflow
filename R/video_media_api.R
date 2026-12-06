@@ -41,9 +41,12 @@
     if(!is.null(duration_seconds)) rf$duration <- paste0(as.integer(duration_seconds),"s")
     if(!is.null(resolution)) rf$resolution <- resolution
     x <- .gen_media_request(service,"POST","/v1beta/interactions",list(model=model,input=parts,response_format=rf),budget())
-    uri <- .gen_interaction_output(x,"video")$uri
-    if(!.gen_scalar(uri) || !grepl("^(https://generativelanguage[.]googleapis[.]com/v1beta/)?files/[a-zA-Z0-9_-]+$",uri)) stop("Invalid Gemini file receipt.")
-    id <- sub("^.*/","",uri)
+    part <- .gen_interaction_output(x,"video")
+    uri <- part$uri %||% part$file_uri %||% part$download_uri %||% part$name
+    prefix <- "^(https://generativelanguage[.]googleapis[.]com(/download)?/v1beta/)?files/"
+    if(!.gen_scalar(uri) || !grepl(paste0(prefix,"[a-zA-Z0-9_-]+(:download([?][^[:space:]]*)?)?$"),uri))
+      stop(sprintf("Invalid Gemini file receipt (%s).", if(.gen_scalar(uri)) substr(uri,1L,160L) else paste(names(part),collapse=",")))
+    id <- sub(":download.*$","",sub(prefix,"",uri))
   }
   .gen_video_check_receipt(list(schema_version=1L,service=service,model=model,id=id))
 }
