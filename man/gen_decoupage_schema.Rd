@@ -18,7 +18,8 @@ gen_decoupage_prompt(
   scene = NULL,
   findings = NULL,
   production = NULL,
-  previous_scene = NULL
+  previous_scene = NULL,
+  prompt_overrides = NULL
 )
 
 gen_validate_decoupage(document, screenplay)
@@ -51,6 +52,11 @@ gen_validate_decoupage_stage(
 \item{production}{Optional trusted production bindings (assets, profiles, canvas and subtitle settings).}
 
 \item{previous_scene}{Previous completed scene, used for continuity across cuts.}
+
+\item{prompt_overrides}{Optional named list of custom editorial instructions overriding
+\code{authoring} (\code{decoupage_authoring}) or the active stage (\code{decoupage_direction},
+\code{decoupage_scene}, \code{decoupage_review}, \code{decoupage_repair}) while preserving schema,
+example output and author data.}
 
 \item{document}{A proposed storyboard.}
 

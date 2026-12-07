@@ -149,6 +149,7 @@
     "image_receipt_invalid": {"message": "O resultado não contém um recibo de imagem recuperável válido.", "category": "validation"},
     "image_replicate_only": {"message": "Parâmetros específicos do Replicate exigem o serviço Replicate.", "hint": "Use model_options com o schema do serviço/modelo selecionado.", "category": "validation"},
     "content_parameter_binding": {"message": "Este conteúdo deve ser informado nos trechos ou adendos da peça.", "hint": "Remova o conteúdo dos ajustes do modelo e use o campo correspondente da peça.", "category": "validation", "stage": "validation"},
+    "prompt_override_key": {"message": "Esta chave de prompt personalizado não pertence a este bloco.", "hint": "Use apenas as chaves de prompt suportadas por esta peça.", "category": "validation", "stage": "validation"},
     "image_override_conflict": {"message": "Os parâmetros específicos não podem substituir o prompt, as referências ou a quantidade de imagens.", "category": "validation"},
     "unsupported_input_file": {"message": "Este formato de arquivo não é aceito como texto de entrada. Use .txt ou .csv.", "category": "validation"},
     "unsupported_model_inputs": {"message": "O modelo não aceita a operação ou as entradas desta peça.", "category": "validation"},

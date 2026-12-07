@@ -20,6 +20,9 @@
 #' @param mode Editorial task. Use `"develop"` to expand a rough idea or
 #'   `"preserve"` to transcribe an authored screenplay.
 #' @param language Optional primary language tag for new prose, e.g. `"pt-BR"`.
+#' @param instructions Optional custom editorial instructions replacing the
+#'   built-in `authoring.md` guidance while keeping the output schema and author
+#'   input envelope intact.
 #' @param document A single JSON string or an object from [gen_parse_json()].
 #' @return `gen_screenplay_schema()` returns the portable JSON Schema.
 #'   `gen_screenplay_prompt()` returns instruction, schema and source as one
@@ -33,17 +36,18 @@ gen_screenplay_schema <- function() {
 
 #' @rdname gen_screenplay_schema
 #' @export
-gen_screenplay_prompt <- function(source_text = "", mode = c("develop", "preserve"), language = NULL) {
+gen_screenplay_prompt <- function(source_text = "", mode = c("develop", "preserve"), language = NULL, instructions = NULL) {
   mode <- match.arg(mode)
   lines <- .gen_screenplay_lines(source_text)
   if (mode == "preserve" && !grepl("\\S", source_text, perl = TRUE))
     stop("The preserve mode requires source text.", call. = FALSE)
   if (!is.null(language) && !gen_validate_schema(language, gen_screenplay_schema()$properties$language)$valid)
     stop("Supply a language tag such as pt-BR.", call. = FALSE)
+  custom <- .gen_validate_custom_instructions(instructions)
   input <- list(mode = mode, language = language, source_lines = as.list(lines))
-  instructions <- readLines(.gen_screenplay_file("authoring.md"), encoding = "UTF-8", warn = FALSE)
+  instructions_lines <- if (is.null(custom)) readLines(.gen_screenplay_file("authoring.md"), encoding = "UTF-8", warn = FALSE) else custom
   schema <- readLines(.gen_screenplay_file("schema.json"), encoding = "UTF-8", warn = FALSE)
-  paste(c(instructions, "", "## Output schema", "", schema, "", "## Author input", "",
+  paste(c(instructions_lines, "", "## Output schema", "", schema, "", "## Author input", "",
     jsonlite::toJSON(input, auto_unbox = TRUE, null = "null")), collapse = "\n")
 }
 

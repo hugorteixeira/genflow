@@ -131,8 +131,13 @@
       "screenplay": {
         "type": "object", "additionalProperties": false, "required": ["schema_version"],
         "properties": {
-          "schema_version": {"type": "integer", "enum": [1]}
+          "schema_version": {"type": "integer", "enum": [1]},
+          "mode": {"type": "string", "enum": ["preserve", "develop"], "title": "Modo"}
         }
+      },
+      "prompt_overrides": {
+        "type": "object",
+        "title": "Prompts personalizados"
       },
       "output_schema": {
         "type": [
@@ -151,6 +156,7 @@
   "pieces": {
     "text": {
       "label": "Texto",
+      "description": "Escreve, importa ou gera textos e JSON com IA. Aceita instruções fixas, trechos conectados de outros blocos, imagens, áudios, vídeos ou PDFs como contexto e pode validar a resposta contra um schema JSON.",
       "output": "text",
       "sources": [
         "inline",
@@ -171,34 +177,34 @@
       "primary_label": "Instrução para a IA"
     },
     "screenplay_extract": {
-      "label": "Extrair roteiro", "description": "Organize uma história em cenas e falas",
+      "label": "Roteiro", "description": "Organiza uma história em cenas, ações e falas estruturadas (JSON de roteiro literário). Recebe um texto livre e gera a base que pode passar por Análise de roteiro ou seguir direto para Decupagem.",
       "output": "json", "sources": ["ai"], "roles": ["context_text", "context_image"],
       "function": "gen_txt", "function_version": 2, "operation": "text.generate",
       "primary": "context", "primary_type": "asset:text", "primary_label": "História original",
       "screenplay_action": "extract"
     },
     "screenplay_analyze": {
-      "label": "Analisar roteiro", "description": "Encontre contradições, saltos e ações que faltam em cada cena",
+      "label": "Análise de roteiro", "description": "Revisa o roteiro cena a cena procurando contradições, furos narrativos, saltos sem explicação e ações faltantes. Entrega um relatório estruturado de sugestões para revisar e conectar em Reescrita de roteiro.",
       "output": "json", "sources": ["ai"], "roles": ["context_text", "context_image"],
       "function": "gen_txt", "function_version": 2, "operation": "text.generate",
       "primary": "context", "primary_type": "asset:json|asset:text", "primary_label": "Roteiro",
       "screenplay_action": "analyze"
     },
     "screenplay_develop": {
-      "label": "Desenvolver roteiro", "description": "Aplique as sugestões da análise e compare a proposta com o roteiro",
+      "label": "Reescrita de roteiro", "description": "Aplica as sugestões da Análise de roteiro preservando o restante da história e abre a comparação lado a lado para você editar ou aprovar a nova versão do roteiro literário antes da Decupagem.",
       "output": "json", "sources": ["ai"], "roles": [],
       "function": "gen_txt", "function_version": 2, "operation": "text.generate",
       "primary": "context", "primary_type": "asset:json", "primary_label": "Análise do roteiro",
       "screenplay_action": "develop"
     },
     "stage3d_direction": {
-      "label": "Dirigir palco com IA", "description": "Escreva alterações de câmera, marcações e atuação para um palco 3D",
+      "label": "Direção 3D (IA)", "description": "Usa uma IA para planejar câmera, enquadramento, posições e movimentos dos modelos em um Palco 3D. Conecte a saída na entrada de direção do Palco 3D para animar a cena automaticamente.",
       "output": "json", "sources": ["ai"], "roles": ["context_text","context_image"],
       "function": "gen_txt", "function_version": 2, "operation": "text.generate",
       "primary": "context", "primary_label": "Orientação de direção", "stage3d_action": "direct"
     },
     "storyboard_decoupage": {
-      "label": "Decupar roteiro", "description": "Planeje, revise e prepare os planos de cada cena",
+      "label": "Decupagem", "description": "Transforma o roteiro aprovado em um storyboard completo de produção (planos, durações, câmera, posições, poses, Palco 3D, falas, música, efeitos e legendas). Depois ligue em Preparar peças de um documento para criar todos os blocos no quadro.",
       "output": "json", "sources": ["ai"], "roles": ["context_text", "context_image"],
       "function": "gen_txt", "function_version": 2, "operation": "text.generate",
       "primary": "context", "primary_type": "asset:json", "primary_label": "Roteiro aprovado",
@@ -206,6 +212,7 @@
     },
     "image": {
       "label": "Imagem",
+      "description": "Gera uma imagem com IA ou carrega um arquivo pronto. Aceita múltiplas referências visuais (personagens e cenários) e, quando ligado a um Palco 3D, usa o guia 3D como 1ª referência para travar câmera, pose e enquadramento.",
       "output": "image",
       "sources": [
         "asset",
@@ -223,6 +230,7 @@
     },
     "voice": {
       "label": "Voz",
+      "description": "Gera falas e narrações a partir de texto usando IA (local ou na nuvem) ou usa um áudio pronto. Permite controlar emoção e ritmo com instruções de voz e clonar timbre via áudio de referência.",
       "output": "audio",
       "sources": [
         "asset",
@@ -240,6 +248,7 @@
     },
     "music": {
       "label": "Música",
+      "description": "Compõe trilhas instrumentais ou músicas cantadas com letra via IA, ou carrega um áudio pronto. Ideal para trilha de fundo de uma Cena ou acompanhamento de vídeo.",
       "output": "audio",
       "sources": [
         "asset",
@@ -257,6 +266,7 @@
     },
     "sfx": {
       "label": "Efeito sonoro",
+      "description": "Cria efeitos sonoros, ambientes e ruídos de cena por descrição com IA, ou carrega um arquivo de áudio. Pode ser encaixado em qualquer instante da timeline dentro de uma Cena.",
       "output": "audio",
       "sources": [
         "asset",
@@ -273,6 +283,7 @@
     },
     "video": {
       "label": "Vídeo",
+      "description": "Gera clipes animados em MP4 com IA ou carrega um vídeo pronto. Aceita prompt, quadro inicial, referências visuais (personagens/cenários) e vídeo-guia animado do Palco 3D para travar movimento, câmera e tempo.",
       "output": "video",
       "sources": [
         "asset",

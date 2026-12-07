@@ -11,7 +11,8 @@ gen_screenplay_schema()
 gen_screenplay_prompt(
   source_text = "",
   mode = c("develop", "preserve"),
-  language = NULL
+  language = NULL,
+  instructions = NULL
 )
 
 gen_validate_screenplay(document, source_text = NULL)
@@ -25,6 +26,10 @@ string can be used to develop an original story.}
 \code{"preserve"} to transcribe an authored screenplay.}
 
 \item{language}{Optional primary language tag for new prose, e.g. \code{"pt-BR"}.}
+
+\item{instructions}{Optional custom editorial instructions replacing the
+built-in \code{authoring.md} guidance while keeping the output schema and author
+input envelope intact.}
 
 \item{document}{A single JSON string or an object from \code{\link[=gen_parse_json]{gen_parse_json()}}.}
 }

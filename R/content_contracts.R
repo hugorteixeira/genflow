@@ -54,11 +54,25 @@
     if (!args$source %in% unlist(spec$sources)) add("content_source","/source")
     allowed <- c("content_type","source",if(args$content_type=="text") c("format","output_schema"),
       if (!is.null(spec$screenplay_action)) "screenplay",
-      switch(args$source,inline="text",asset="asset_id",ai=c("ai","additions")))
+      switch(args$source,inline="text",asset="asset_id",
+        ai=c("ai","additions",if(length(.gen_prompt_override_keys(args$content_type))) "prompt_overrides")))
     for (key in setdiff(names(args),allowed)) add("content_source_fields",paste0("/",key))
     if (!is.null(spec$screenplay_action)) {
       if (is.null(args$screenplay)) args$screenplay <- list(schema_version = 1L)
+      if (!identical(spec$screenplay_action, "extract") && .gen_object(args$screenplay) && !is.null(args$screenplay$mode))
+        add("invalid_combination", "/screenplay/mode")
       if (.gen_object(args$ai) && length(args$ai$content) > 1L) add("screenplay_single_input", "/ai/content")
+    }
+    if (.gen_object(args$prompt_overrides)) {
+      valid_keys <- .gen_prompt_override_keys(args$content_type)
+      for (key in names(args$prompt_overrides)) {
+        val <- args$prompt_overrides[[key]]
+        path <- paste0("/prompt_overrides/", key)
+        if (!key %in% valid_keys) add("prompt_override_key", path)
+        else if (!.gen_scalar(val)) errors <- c(errors, .gen_schema_errors(val, list(type = "string", minLength = 1L, maxLength = 100000L), paste0("/args", path)))
+        else if (!grepl("\\S", val, perl = TRUE)) add("blank_text", path)
+        else if (nchar(val, type = "chars") > 100000L) errors <- c(errors, .gen_schema_errors(val, list(type = "string", maxLength = 100000L), paste0("/args", path)))
+      }
     }
     if (!is.null(spec$storyboard_action) && .gen_object(args$ai) && length(args$ai$content)!=1L) add("screenplay_single_input","/ai/content")
     if (identical(args$source,"inline")) {

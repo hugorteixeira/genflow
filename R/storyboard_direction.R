@@ -21,6 +21,10 @@
 #' @param findings Review findings or validation diagnostics for a scene.
 #' @param previous_scene Previous completed scene, used for continuity across cuts.
 #' @param production Optional trusted production bindings (assets, profiles, canvas and subtitle settings).
+#' @param prompt_overrides Optional named list of custom editorial instructions overriding
+#'   `authoring` (`decoupage_authoring`) or the active stage (`decoupage_direction`,
+#'   `decoupage_scene`, `decoupage_review`, `decoupage_repair`) while preserving schema,
+#'   example output and author data.
 #' @param scenes Ordered list of planned scenes.
 #' @param document A proposed storyboard.
 #' @return A JSON Schema, prompt, assembled storyboard, or validation report.
@@ -85,10 +89,18 @@ gen_decoupage_schema <- function(stage=c("direction","scene","review","repair"))
 #' @rdname gen_decoupage_schema
 #' @export
 gen_decoupage_prompt <- function(screenplay,stage=c("direction","scene","review","repair"),direction=NULL,
-                                  scene_id=NULL,scene=NULL,findings=NULL,production=NULL,previous_scene=NULL) {
+                                  scene_id=NULL,scene=NULL,findings=NULL,production=NULL,previous_scene=NULL,
+                                  prompt_overrides=NULL) {
   stage <- match.arg(stage); screenplay <- .gen_sb_screenplay(screenplay)
   guide <- system.file("storyboard","v2","prompts",package="genflow",mustWork=TRUE)
   read <- function(name) readLines(file.path(guide,paste0(name,".md")),warn=FALSE,encoding="UTF-8")
+  pick <- function(name) {
+    if (is.list(prompt_overrides) || is.character(prompt_overrides)) {
+      custom <- prompt_overrides[[paste0("decoupage_", name)]] %||% prompt_overrides[[name]]
+      if (!is.null(custom)) return(.gen_validate_custom_instructions(custom, paste0("prompt_overrides$", name)))
+    }
+    read(name)
+  }
   schema <- gen_decoupage_schema(stage)
   input <- list(language=screenplay$language,title=screenplay$title)
   if (stage=="direction") input$screenplay <- screenplay else {
@@ -118,7 +130,7 @@ gen_decoupage_prompt <- function(screenplay,stage=c("direction","scene","review"
   json <- function(x) as.character(jsonlite::toJSON(x,auto_unbox=TRUE,null="null",digits=NA))
   example <- jsonlite::read_json(system.file("storyboard","v2","example.json",package="genflow",mustWork=TRUE))
   shape <- switch(stage,direction=example$direction,review=example$review,example$scenes[[1L]])
-  paste(c(read("authoring"),read(stage),"OUTPUT JSON SCHEMA",json(schema),
+  paste(c(pick("authoring"),pick(stage),"OUTPUT JSON SCHEMA",json(schema),
     "EXAMPLE OUTPUT (unrelated film; use the author data for all IDs and facts)",json(shape),
     "AUTHOR DATA",json(input)),collapse="\n")
 }

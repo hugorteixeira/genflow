@@ -12,7 +12,8 @@ gen_screenplay_edit_prompt(
   base,
   action = c("analyze", "develop"),
   source_text = NULL,
-  review = NULL
+  review = NULL,
+  instructions = NULL
 )
 
 gen_validate_screenplay_result(
@@ -20,7 +21,8 @@ gen_validate_screenplay_result(
   action = c("extract", "analyze", "develop"),
   base = NULL,
   scene_id = NULL,
-  source_text = NULL
+  source_text = NULL,
+  extract_mode = c("preserve", "develop")
 )
 }
 \arguments{
@@ -28,13 +30,17 @@ gen_validate_screenplay_result(
 
 \item{base}{Screenplay v1 as a JSON string or parsed object.}
 
-\item{source_text}{Original story used for provenance checks. Extraction requires it.}
+\item{source_text}{Original story used for provenance checks. Extraction requires it in \code{preserve} mode.}
 
 \item{review}{A validated review of the base screenplay, required for development.}
+
+\item{instructions}{Optional custom editorial instructions replacing the built-in task text.}
 
 \item{document}{Model output as JSON text or a parsed object.}
 
 \item{scene_id}{Optional scene ID when validating an existing scoped result.}
+
+\item{extract_mode}{Editorial extraction mode (\code{"preserve"} or \code{"develop"}). In \code{"develop"} mode newly invented elements (\code{origin = "generated"}) are permitted.}
 }
 \value{
 The output schema, the complete offline editing prompt, or a
