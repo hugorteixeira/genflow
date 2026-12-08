@@ -47,8 +47,9 @@
           (e$role %in% c("text","title","caption") && !.gen_scalar(e$text)) ||
           (!is.null(e$input) && (!key(e$input) || nchar(e$input,type="bytes")>64L)) ||
           (!is.null(e$speech_id) && (e$role!="voice" || !key(e$speech_id))) ||
+          (!is.null(e$disabled) && (!is.logical(e$disabled) || length(e$disabled)!=1L || is.na(e$disabled))) ||
           (!is.null(e$asset_id) && !key(e$asset_id)) ||
-          ((is.null(e$input) || !isTRUE(e$linked)) && is.null(e$asset_id) && !e$role %in% c("text","title","caption"))) issue(ep)
+          ((is.null(e$input) || !isTRUE(e$linked)) && is.null(e$asset_id) && !isTRUE(e$disabled) && !e$role %in% c("text","title","caption"))) issue(ep)
       if (.gen_object(e) && key(e$id)) layers <- c(layers,e$id)
     }
   }

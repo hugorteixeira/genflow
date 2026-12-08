@@ -222,6 +222,7 @@
       targets <- if (!is.null(shot)) list(shot) else parts
       for (item in targets) {
         for (layer in item$p$elements %||% list()) {
+          if (isTRUE(layer$disabled)) next
           if (!identical(layer$role, "voice")) next
           voice_key <- layer$speech_id %||% layer$input %||% layer$id
           if (!identical(voice_key, cue$voice)) next
@@ -234,6 +235,7 @@
         }
       }
       for (layer in doc$elements %||% list()) {
+        if (isTRUE(layer$disabled)) next
         if (!identical(layer$role, "voice")) next
         voice_key <- layer$speech_id %||% layer$input %||% layer$id
         if (!identical(voice_key, cue$voice)) next
@@ -314,6 +316,7 @@
   }
 
   emit_text_overlay <- function(e, base_offset, max_end, base_layer) {
+    if (isTRUE(e$disabled)) return()
     if (!identical(e$role, "title") && !identical(e$role, "caption") && !identical(e$role, "text")) return()
     txt <- e$text %||% ""
     if (!.gen_scalar(txt) || !nzchar(trimws(txt))) return()
@@ -492,6 +495,7 @@
   a_labels <- character()
 
   for (e in part$elements %||% list()) {
+    if (isTRUE(e$disabled)) next
     role <- e$role %||% ""
     if (role %in% c("title", "caption", "text")) next
     if (is.null(e$asset_id)) stop("Scene element '", e$name %||% e$id, "' has no media asset.", call. = FALSE)
@@ -617,6 +621,7 @@
   a_labels <- character()
 
   for (e in scene_elements) {
+    if (isTRUE(e$disabled)) next
     role <- e$role %||% ""
     if (role %in% c("title", "caption", "text")) next
     start_ms <- as.double(e$start_ms %||% 0)

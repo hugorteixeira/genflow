@@ -209,6 +209,19 @@ test_that('video.render contract and gen_video_render support multi-scene compos
   expect_identical(rendered_scene$status_api, 'SUCCESS')
   expect_true(rendered_scene$video$has_audio)
   expect_equal(rendered_scene$video$duration_seconds, 1.2, tolerance = 0.2)
+
+  # Disabled elements are omitted from FFmpeg render, text overlays and voice-linked subtitles without breaking timing
+  scene_disabled <- scene_with_tracks
+  scene_disabled$elements <- list(
+    list(id = 'sm_off', role = 'music', name = 'Trilha desativada', asset_id = NULL, disabled = TRUE, start_ms = 0L, duration_ms = 1200L, in_ms = 0L, volume = 100L, x = 50L, y = 50L, width = 100L, linked = FALSE, edited = list()),
+    list(id = 'sv_off', role = 'voice', name = 'Voz desativada', asset_id = 'aud1', speech_id = 'scene_voice', disabled = TRUE, start_ms = 100L, duration_ms = 1000L, in_ms = 0L, volume = 100L, x = 50L, y = 50L, width = 100L, linked = FALSE, edited = list()),
+    list(id = 'st_off', role = 'title', name = 'Banner desativado', text = 'Oculto', disabled = TRUE, start_ms = 0L, duration_ms = 1200L, in_ms = 0L, volume = 100L, x = 50L, y = 12L, width = 70L, linked = FALSE, edited = list())
+  )
+  scene_disabled$parts[[1L]]$elements[[2L]] <- list(id = 'missing_off', role = 'image', name = 'Pendente desativada', asset_id = NULL, disabled = TRUE, start_ms = 0L, duration_ms = 600L, in_ms = 0L, volume = 0L, x = 50L, y = 50L, width = 100L, linked = FALSE, edited = list())
+  expect_null(genflow:::.gen_render_ass_build(list(scene_disabled), 320L, 180L, burn_subtitles = TRUE))
+  rendered_disabled <- gen_video_render(scene_disabled, assets = assets, format = 'mp4', resolution = 'scene', fps = 24L, quality = 'draft', burn_subtitles = TRUE, persist = FALSE)
+  expect_identical(rendered_disabled$status_api, 'SUCCESS')
+  expect_equal(rendered_disabled$video$duration_seconds, 1.2, tolerance = 0.2)
 })
 
 test_that('Gemini Omni 1.2 Flash and FAL reference-to-video combine a 3D guide clip with multiple reference images', {
