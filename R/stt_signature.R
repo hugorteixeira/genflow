@@ -446,6 +446,7 @@ gen_stt_signature <- function(service = "openai",
       model %||% .stt_default_model("hf")
     ),
     "replicate" = "https://api.replicate.com/v1/predictions",
+    "qwencloud" = paste0(.qwencloud_base_url(), "/compatible-mode/v1/chat/completions"),
     "local-openai" = .stt_local_transcriptions_url(base_url),
     "local-native" = "local-native://auto"
   )

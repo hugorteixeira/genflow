@@ -43,6 +43,9 @@
 
     .genflow_credential_spec_row("gemini", "Gemini", "GOOGLE_API_KEY", "Google API key", required_for_models = TRUE, required_group = "gemini_api_key"),
     .genflow_credential_spec_row("gemini", "Gemini", "GEMINI_API_KEY", "Gemini API key alias", required_for_models = TRUE, required_group = "gemini_api_key"),
+    .genflow_credential_spec_row("qwencloud", "Qwen Cloud", "QWENCLOUD_API_KEY", "API key", required_for_models = TRUE, required_group = "qwencloud_api_key"),
+    .genflow_credential_spec_row("qwencloud", "Qwen Cloud", "DASHSCOPE_API_KEY", "DashScope API key alias", required_for_models = TRUE, required_group = "qwencloud_api_key"),
+    .genflow_credential_spec_row("qwencloud", "Qwen Cloud", "QWENCLOUD_BASE_URL", "Base URL", "base_url", FALSE, default_value = "https://ap-southeast-1.maas.qwencloudapi.com"),
     .genflow_credential_spec_row("fal", "FAL", "FAL_API_KEY", "API key", required_for_models = TRUE),
     .genflow_credential_spec_row("replicate", "Replicate", "REPLICATE_API_TOKEN", "API token", "api_token", TRUE, TRUE),
 

@@ -87,7 +87,7 @@ gen_img.default <- function(
     label_processed <- substr(label %||% paste(head(strsplit(final_prompt,"[[:space:]]+")[[1]],5),collapse="_"),1,36)
     common <- list(prompt=final_prompt,model=model,temp=temp,steps=steps,h=h,y=y,
       directory=directory,label_sanitized=.sanitize_filename(label_processed),budget=budget)
-    if (length(references) || service %in% c("openai","fal","openrouter","gemini")) common$references <- references
+    if (length(references) || service %in% c("openai","fal","openrouter","gemini","qwencloud")) common$references <- references
     if (service %in% c("fal","replicate")) common <- c(common,list(poll_interval=poll_interval,max_poll_seconds=max_poll_seconds))
     if (service == "replicate") common <- c(common,list(model_version=model_version,replicate_input=replicate_input))
     adapter <- if (service %in% c("gemini","openrouter")) {

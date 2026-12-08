@@ -41,7 +41,7 @@ gen_video(prompt, ...)
 
 \item{audio}{Local speech audio, including custom TTS output.}
 
-\item{service}{fal, replicate, gemini or openrouter.}
+\item{service}{fal, replicate, gemini, openrouter or qwencloud.}
 
 \item{model}{Qualified endpoint returned by the video contract.}
 

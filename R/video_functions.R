@@ -10,7 +10,7 @@
   if (!is.list(receipt) || !is.numeric(receipt$schema_version) || length(receipt$schema_version)!=1L || is.na(receipt$schema_version) || receipt$schema_version!=1L ||
       !.gen_scalar(receipt$id) || !grepl('^[A-Za-z0-9_-]{1,200}$',receipt$id) ||
       !.gen_scalar(receipt$service) || !.gen_scalar(receipt$model) ||
-      !receipt$service %in% c("fal","replicate","gemini","openrouter") ||
+      !receipt$service %in% c("fal","replicate","gemini","openrouter","qwencloud") ||
       !grepl("^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$",receipt$model) || any(strsplit(receipt$model,"/",fixed=TRUE)[[1]] %in% c(".",".."))) stop('Invalid video receipt.',call.=FALSE)
   receipt
 }
@@ -86,7 +86,7 @@
 #' @param reference_clip Optional visual reference clip for video generation.
 #' @param reference_sound Optional audio reference accompanying a reference clip.
 #' @param audio Local speech audio, including custom TTS output.
-#' @param service fal, replicate, gemini or openrouter.
+#' @param service fal, replicate, gemini, openrouter or qwencloud.
 #' @param model Qualified endpoint returned by the video contract.
 #' @param add Additional textual instructions.
 #' @param directory Output directory.
@@ -147,6 +147,9 @@ gen_video_submit <- function(prompt,image=NULL,audio=NULL,service='fal',model=NU
   service <- checked$args$service; model <- checked$args$model
   .gen_sound_tools(); budget <- .gen_image_budget(timeout)
   prompt <- .genflow_prepare_prompt(prompt,add)
+  if(service == "qwencloud")
+    return(.qwencloud_video_submit(model,prompt,image,source_video,budget,reference_clip,reference_sound,
+      add_img=add_img_paths,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution))
   if(service %in% c("openrouter","gemini"))
     return(.gen_remote_video_submit(service,model,prompt,image,source_video,budget,reference_clip,reference_sound,
       add_img=add_img_paths,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution))
@@ -214,6 +217,7 @@ gen_video_submit <- function(prompt,image=NULL,audio=NULL,service='fal',model=NU
 gen_video_poll <- function(receipt,timeout=60) .gen_video_poll(receipt,timeout)
 .gen_video_poll <- function(receipt,timeout=60,request=.gen_video_http) {
   r <- .gen_video_check_receipt(receipt)
+  if(r$service == "qwencloud") return(.qwencloud_video_poll(r,timeout))
   if(r$service %in% c("gemini","openrouter")) return(.gen_remote_video_poll(r,timeout))
   body <- request(r$service,'GET',.gen_video_url(r,TRUE),timeout=timeout)
   status <- body$status
@@ -235,7 +239,7 @@ gen_video_poll <- function(receipt,timeout=60) .gen_video_poll(receipt,timeout)
 gen_video_collect <- function(receipt,directory=NULL,label=NULL,persist=TRUE,timeout=300,audio=NULL) .gen_video_collect(receipt,directory,label,persist,timeout,audio=audio)
 .gen_video_collect <- function(receipt,directory=NULL,label=NULL,persist=TRUE,timeout=300,request=.gen_video_http,download=.gen_video_download,audio=NULL) {
   r <- .gen_video_check_receipt(receipt); budget <- .gen_image_budget(timeout); retained <- NULL
-  if(r$service %in% c("openrouter","gemini")) path <- .gen_remote_video_file(r,budget) else {
+  if(r$service == "qwencloud") path <- .qwencloud_video_file(r,budget) else if(r$service %in% c("openrouter","gemini")) path <- .gen_remote_video_file(r,budget) else {
     body <- request(r$service,'GET',.gen_video_url(r),timeout=budget())
     if(r$service=='replicate' && !identical(body$status,'succeeded')) stop('Video is not ready.')
     url <- if(r$service=='fal') body$video$url else body$output

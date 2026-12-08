@@ -192,6 +192,7 @@ gen_tts.default <- function(
         speed, timeout_api, executable, native_device, threads, seed, steps,
         reference_consent, reference_identity, spoken_disclaimer, marking_responsibility, model_options = model_options, instructions = instructions),
       "gemini" = , "openrouter" = .gen_media_speech(service,model,text,voice,format,instructions,timeout_api),
+      "qwencloud" = .tts_qwencloud(text, model, voice, format, speed, instructions, timeout_api),
       "openai" = .tts_openai(text, model, voice %||% "alloy", format, speed, instructions, timeout_api),
       "replicate" = {
         if (!is.null(replicate_model_info_error)) {
@@ -983,6 +984,11 @@ gen_tts_voices <- function(service = "replicate", model = NULL, timeout_api = 30
   if (service %in% c("gemini","openrouter")) {
     routes <- Filter(function(r) identical(r$operation,"audio.speak"),gen_model_routes(service,model))
     return(if(length(routes)) unlist(routes[[1]]$limits$voices,use.names=FALSE) else character())
+  }
+  if (service %in% c("qwencloud","qwen-cloud","qwen_cloud","qwen","dashscope")) {
+    routes <- if (!is.null(model) && nzchar(model)) Filter(function(r) identical(r$operation,"audio.speak"),gen_model_routes("qwencloud",model)) else list()
+    voices <- if (length(routes)) unlist(routes[[1]]$limits$voices,use.names=FALSE) else character()
+    return(if (length(voices)) voices else .QWENCLOUD_TTS_VOICES)
   }
   if (service == "local-native") return(character())
 

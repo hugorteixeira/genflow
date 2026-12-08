@@ -79,7 +79,8 @@
             "fal": "fal-ai/kling-video/ai-avatar/v2/standard",
             "replicate": "wan-video/wan-2.2-s2v",
             "openrouter": "google/veo-3.1",
-            "gemini": "gemini-omni-1.2-flash"
+            "gemini": "gemini-omni-1.2-flash",
+            "qwencloud": "happywan"
           }
         }
       },
@@ -188,7 +189,7 @@
           "null"
         ],
         "minimum": 2,
-        "maximum": 30,
+        "maximum": 45,
         "default": null,
         "title": "Duração (s)",
         "description": "Opcional. Quando vazio, segue a duração do vídeo-guia ou o padrão do modelo."

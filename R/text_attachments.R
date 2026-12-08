@@ -1,5 +1,5 @@
 .gen_text_attachments <- function(paths,service,timeout) {
-  if(length(paths) && !service %in% c("openrouter","gemini")) stop("Unsupported text attachment transport.")
+  if(length(paths) && !service %in% c("openrouter","gemini","qwencloud")) stop("Unsupported text attachment transport.")
   lapply(names(paths),function(key) {
     path <- paths[[key]]; info <- file.info(path)
     if (is.na(info$size) || info$isdir || info$size<=0 || info$size>15*1024^2) stop("Inline attachment must be a file of at most 15 MiB.")
@@ -17,8 +17,9 @@
     switch(key,pdf=list(type="file",file=list(filename=basename(path),file_data=uri)),
       context_video=list(type="video_url",video_url=list(url=uri)),
       context_audio={
-        fmt <- switch(mime,"audio/mpeg"="mp3","audio/wav"="wav",stop("Use WAV or MP3 for OpenRouter audio input."))
-        list(type="input_audio",input_audio=list(data=data,format=fmt))
+        fmt <- switch(mime,"audio/mpeg"="mp3","audio/wav"="wav",stop("Use WAV or MP3 for audio input."))
+        if (service == "qwencloud") list(type="input_audio",input_audio=list(data=uri,format=fmt))
+        else list(type="input_audio",input_audio=list(data=data,format=fmt))
       })
   })
 }

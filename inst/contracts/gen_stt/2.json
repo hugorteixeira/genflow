@@ -36,6 +36,12 @@
         "x-ui": {
           "hidden": true
         },
+        "x-default-by": {
+          "field": "service",
+          "values": {
+            "qwencloud": "qwen3-asr-flash"
+          }
+        },
         "maxLength": 300,
         "x-owner": "runtime"
       },

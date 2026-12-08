@@ -2217,6 +2217,11 @@ gen_txt.default <- function(
        identical(as.character(model[[1]]), "gpt-5-mini"))) {
     model <- .gemini_resolve_model(NULL)
   }
+  if (identical(service_lower, "qwencloud") &&
+      (isTRUE(model_was_default) || model_is_empty ||
+       identical(as.character(model[[1]]), "gpt-5-mini"))) {
+    model <- .qwencloud_resolve_model(NULL)
+  }
   if(length(paths)) {
     match <- gen_model_match(service,model,"text.generate",names(paths))
     if(!match$compatible) stop(match$reason,call.=FALSE)

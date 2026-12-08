@@ -105,6 +105,15 @@
         "x-ui": {
           "hidden": true
         },
+        "x-default-by": {
+          "field": "service",
+          "replace": [
+            "gpt-5-mini"
+          ],
+          "values": {
+            "qwencloud": "qwen3.5-plus"
+          }
+        },
         "maxLength": 300,
         "x-owner": "runtime"
       },

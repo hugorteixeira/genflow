@@ -320,7 +320,7 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
     roles <- union(if(bindings_known) intersect(bound,keys),keys[vapply(args[keys],length,integer(1))>0])
     routes <- gen_model_routes(args$service,args$model)
     strict <- block=="gen_video" || (length(routes) && args$service %in% c("fal","replicate") && block %in% c("gen_img","gen_tts","gen_stt")) || any(roles %in% c("context_video","context_audio","pdf")) ||
-      (args$service %in% c("openrouter","gemini") && (block %in% c("gen_music","gen_img","gen_tts") || length(routes) && block=="gen_txt"))
+      (args$service %in% c("openrouter","gemini","qwencloud") && (block %in% c("gen_music","gen_img","gen_tts") || length(routes) && block=="gen_txt"))
     if (args$service == "local-native" && block %in% c("gen_sfx", "gen_music")) strict <- TRUE
     if(strict) {
       match <- gen_model_match(args$service,args$model,contract$studio$id,roles,complete=bindings_known)

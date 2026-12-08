@@ -78,6 +78,29 @@
       max_images=6L,max_videos=3L,max_video_seconds=15,
       durations=as.list(3:15),aspect_ratios=list("16:9","9:16"),
       resolutions=list("360p","720p","1080p","4k"),prompt_syntax="positional"))))
+  if (service=="qwencloud") {
+    if (model %in% c("happywan","happywan-prime"))
+      return(list(make(c("image","add_img","source_video","reference_clip","reference_sound"),character(),list(
+        max_images=50L,max_videos=10L,max_audio=10L,
+        durations=as.list(2:45),duration_type="integer",
+        aspect_ratios=list("16:9","9:16","1:1","4:3","3:4","21:9"),
+        resolutions=list("480p","720p","1080p"),prompt_syntax="qwen_tags"))))
+    if (model %in% c("wan3.0-video","wan2.7-r2v","wan2.6-r2v"))
+      return(list(make(c("image","add_img","source_video","reference_clip","reference_sound"),character(),list(
+        max_images=10L,max_videos=3L,
+        durations=as.list(2:15),duration_type="integer",
+        aspect_ratios=list("16:9","9:16","1:1","4:3","3:4"),
+        resolutions=list("480p","720p","1080p"),prompt_syntax="positional"))))
+    if (model %in% c("wan2.7-i2v","wan2.6-i2v","wan2.6-i2v-flash"))
+      return(list(make(c("image","reference_sound"),"image",list(
+        max_images=1L,durations=as.list(2:15),duration_type="integer",
+        resolutions=list("480p","720p","1080p")))))
+    if (model %in% c("wan2.7-t2v","wan2.6-t2v"))
+      return(list(make(character(),character(),list(
+        durations=as.list(2:15),duration_type="integer",
+        aspect_ratios=list("16:9","9:16","1:1","4:3","3:4"),
+        resolutions=list("480p","720p","1080p")))))
+  }
   list()
 }
 
@@ -114,6 +137,27 @@
     return(list(.gen_route("audio.speak",character(),"audio",transport=service,source="https://openrouter.ai/docs/guides/overview/multimodal/tts",limits=list(voices=list("en_paul_neutral"),wire_format="mp3"))))
   if (service=="openrouter" && model %in% c("google/lyria-3-clip-preview","google/lyria-3-pro-preview"))
     return(list(.gen_route("audio.music","lyrics","audio",transport=service,source="https://openrouter.ai/collections/audio-models")))
+  if (service=="qwencloud") {
+    source <- "https://qwencloud.com/docs"
+    if (model %in% c("qwen4-max","qwen3.8-max","qwen3.8-flash","qwen3.7-plus","qwen3.5-plus","qwen3.5-flash","qwen3-vl-plus"))
+      return(list(.gen_route("text.generate",c("add_img","context_video"),"text",transport=service,source=source)))
+    if (model == "qwen3-omni-flash")
+      return(list(.gen_route("text.generate",c("add_img","context_video","context_audio"),"text",transport=service,source=source)))
+    if (model %in% c("qwen-max","qwen-plus","qwen-turbo","qwen3-coder-plus"))
+      return(list(.gen_route("text.generate",character(),"text",transport=service,source=source)))
+    if (model %in% c("qwen-image-3.0-pro","qwen-image-3.0","qwen-image-2.1-pro","qwen-image-2.1-turbo","qwen-image-2.0-pro","wan2.7-image-pro","wan2.7-image"))
+      return(list(.gen_route("image.generate","add_img","image",transport=service,source=source,limits=list(min_images=0L,max_images=6L))))
+    if (model %in% c("qwen-image-edit-max","qwen-image-edit-plus"))
+      return(list(.gen_route("image.generate","add_img","image","add_img",transport=service,source=source,limits=list(min_images=1L,max_images=6L))))
+    if (model %in% c("qwen-image-max","qwen-image-plus"))
+      return(list(.gen_route("image.generate",character(),"image",transport=service,source=source,limits=list(min_images=0L,max_images=0L))))
+    if (model == "qwen3-tts-flash")
+      return(list(.gen_route("audio.speak",character(),"audio",transport=service,source=source,limits=list(voices=as.list(.QWENCLOUD_TTS_VOICES)))))
+    if (model == "qwen3-tts-instruct-flash")
+      return(list(.gen_route("audio.speak","instructions","audio",transport=service,source=source,limits=list(voices=as.list(.QWENCLOUD_TTS_VOICES)))))
+    if (model == "qwen3-asr-flash")
+      return(list(.gen_route("audio.transcribe","audio","text","audio",transport=service,source=source)))
+  }
   list()
 }
 
@@ -188,7 +232,7 @@
 
 .gen_model_index_cache <- new.env(parent=emptyenv())
 .gen_model_index <- function(service,directory=NULL) {
-  if (!service %in% c("openrouter","replicate","fal","gemini")) return(list())
+  if (!service %in% c("openrouter","replicate","fal","gemini","qwencloud")) return(list())
   path <- file.path(.genflow_resolve_models_dir(directory),paste0(service,".csv"))
   stat <- file.info(path)
   if (is.na(stat$size)) return(list())
@@ -295,7 +339,15 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
     sound <- .gen_native_sound_catalog()
     sound$source_file <- ""
     df <- rbind(sound, df[!df$model %in% sound$model, , drop = FALSE])
-  } else if (!service %in% c("openrouter","gemini","replicate","fal")) return(df)
+  } else if (!service %in% c("openrouter","gemini","replicate","fal","qwencloud")) return(df)
+  if (service == "qwencloud") {
+    for (entry in .qwencloud_catalog_entries()) {
+      if (!entry$model %in% df$model) {
+        df <- rbind(df, data.frame(service="qwencloud", model=entry$model, type=entry$type,
+          pricing="", description=entry$description, source_file="", stringsAsFactors=FALSE))
+      }
+    }
+  }
   defaults <- gen_block_contracts()
   blocks <- Filter(function(b) identical(b$studio$id,operation),defaults)
   known <- if(length(blocks)) blocks[[1]]$arguments$properties$model[["x-default-by"]]$values[[service]]

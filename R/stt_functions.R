@@ -463,6 +463,7 @@ gen_stt.default <- function(
       "voicegain" = .stt_voicegain(backend_audio_path, language, poll_interval, max_poll_seconds, timeout_api),
       "hf" = .stt_hf(backend_audio_path, model, timeout_api),
       "replicate" = .stt_replicate(backend_audio_path, model, timeout_api, poll_interval, max_poll_seconds),
+      "qwencloud" = .stt_qwencloud(backend_audio_path, model, language, prompt, timeout_api),
       "local-openai" = .stt_local_openai(
         audio_path = backend_audio_path,
         model = model,
@@ -974,7 +975,11 @@ gen_stt.genflow_agent <- function(audio, ...) {
     "mosscpp" = "local-native",
     "moss_cpp" = "local-native",
     "moss-transcribe-cpp" = "local-native",
-    "moss_transcribe_cpp" = "local-native"
+    "moss_transcribe_cpp" = "local-native",
+    "qwen-cloud" = "qwencloud",
+    "qwen_cloud" = "qwencloud",
+    "qwen" = "qwencloud",
+    "dashscope" = "qwencloud"
   )
 
   mapped <- unname(aliases[service_id])
@@ -986,7 +991,7 @@ gen_stt.genflow_agent <- function(audio, ...) {
 .stt_supported_services <- function() {
   c(
     "openai", "groq", "assemblyai", "cloudflare", "voicegain", "hf",
-    "replicate", "local-openai", "local-native"
+    "replicate", "qwencloud", "local-openai", "local-native"
   )
 }
 
@@ -1371,6 +1376,7 @@ gen_stt.genflow_agent <- function(audio, ...) {
       default = ""
     ),
     "replicate" = "openai/whisper",
+    "qwencloud" = "qwen3-asr-flash",
     "assemblyai" = "default",
     "cloudflare" = "whisper",
     "voicegain" = "default",

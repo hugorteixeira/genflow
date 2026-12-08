@@ -30,7 +30,7 @@
     if (!isTRUE(profile$rigging)) fixed("rigging",list(FALSE),"invalid_combination")
   }
   if (block == "gen_tts") {
-    if(service %in% c("gemini","openrouter")) fixed("speed",list(1),"invalid_combination")
+    if(service %in% c("gemini","openrouter","qwencloud")) fixed("speed",list(1),"invalid_combination")
     if (service == "local-native") {
       native <- .gen_adapter_schema("voxcpm2-tts")$properties
       for (key in names(native))

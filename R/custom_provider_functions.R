@@ -61,6 +61,10 @@
     "local_openai" = "local-openai",
     "openai-local" = "local-openai",
     "openai_local" = "local-openai",
+    "qwen-cloud" = "qwencloud",
+    "qwen_cloud" = "qwencloud",
+    "qwen" = "qwencloud",
+    "dashscope" = "qwencloud",
     service_id
   )
 }

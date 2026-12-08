@@ -3,7 +3,7 @@
 .gen_model_options_transport <- function(block, service) {
   if (block == "gen_tts" && service == "local-native") return("voxcpm2")
   if (block == "gen_img" && service == "replicate") return("replicate")
-  if (block == "gen_txt" && (service %in% c("openai", "openrouter", "llamacpp", names(.GENFLOW_COMPAT_SPECS)) ||
+  if (block == "gen_txt" && (service %in% c("openai", "openrouter", "qwencloud", "llamacpp", names(.GENFLOW_COMPAT_SPECS)) ||
       !is.null(.genflow_get_custom_provider(service)))) return("json")
   "none"
 }

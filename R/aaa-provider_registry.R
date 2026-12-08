@@ -7,7 +7,7 @@
   fireworks = "Fireworks", deepinfra = "DeepInfra", hyperbolic = "Hyperbolic",
   hf = "Hugging Face", `local-native` = "Native (local)", comfyui = "ComfyUI (local)",
   `local-openai` = "OpenAI-compatible STT (local)", ollama = "Ollama",
-  llamacpp = "llama-cpp", gemini = "Gemini", fal = "FAL", replicate = "Replicate",
+  llamacpp = "llama-cpp", gemini = "Gemini", qwencloud = "Qwen Cloud", fal = "FAL", replicate = "Replicate",
   elevenlabs = "ElevenLabs", acestep = "ACE-Step (local)",
   assemblyai = "AssemblyAI", cloudflare = "Cloudflare", voicegain = "Voicegain"
 )
@@ -32,15 +32,15 @@
 )
 
 .genflow_provider_registry <- function() {
-  text <- c("openai", "openrouter", "anthropic", names(.GENFLOW_COMPAT_SPECS), "gemini", "hf", "ollama", "llamacpp")
-  image <- c("hf", "fal", "openai", "replicate", "gemini", "openrouter")
-  stt <- c("openai", "groq", "assemblyai", "cloudflare", "voicegain", "hf", "replicate", "local-native", "local-openai")
+  text <- c("openai", "openrouter", "anthropic", names(.GENFLOW_COMPAT_SPECS), "gemini", "qwencloud", "hf", "ollama", "llamacpp")
+  image <- c("hf", "fal", "openai", "replicate", "gemini", "openrouter", "qwencloud")
+  stt <- c("openai", "groq", "assemblyai", "cloudflare", "voicegain", "hf", "replicate", "qwencloud", "local-native", "local-openai")
   catalog <- setdiff(names(.GENFLOW_PROVIDER_LABELS), c("local-openai", "comfyui", "assemblyai", "cloudflare", "voicegain"))
   out <- lapply(names(.GENFLOW_PROVIDER_LABELS), function(id) {
     list(id = id, label = unname(.GENFLOW_PROVIDER_LABELS[[id]]), kind = "builtin",
          modalities = c(text = id %in% text, image = id %in% image, stt = id %in% stt,
-                        tts = id %in% c("openai", "replicate", "local-native","gemini","openrouter"), sfx = id %in% c("elevenlabs", "local-native"),
-                        music = id %in% c("elevenlabs", "acestep","gemini","openrouter", "local-native"), video = id %in% c("fal", "replicate","gemini","openrouter"),
+                        tts = id %in% c("openai", "replicate", "local-native","gemini","openrouter","qwencloud"), sfx = id %in% c("elevenlabs", "local-native"),
+                        music = id %in% c("elevenlabs", "acestep","gemini","openrouter", "local-native"), video = id %in% c("fal", "replicate","gemini","openrouter","qwencloud"),
                         model3d = id %in% c("local-native","fal","comfyui")),
          text_function = if (id %in% text) paste0(".gen_txt_", id) else NULL,
          model_resolver = if (id %in% setdiff(text, c("openai", "openrouter", "hf"))) paste0(".", id, "_resolve_model") else NULL,
@@ -120,12 +120,13 @@ gen_capabilities <- function(service, model = NULL, reasoning = NULL) {
   if (is.null(spec) && is.null(custom)) stop("Unknown provider: ", id, call. = FALSE)
   text <- if (is.null(custom)) isTRUE(spec$modalities[["text"]]) else TRUE
   features <- c(vision = text, tools = text && id != "ollama",
-                reasoning = id %in% c("openai", "openrouter", "hf"), plugins = id == "openrouter",
+                reasoning = id %in% c("openai", "openrouter", "hf", "qwencloud"), plugins = id == "openrouter",
                 structured_output = FALSE, streaming = FALSE, durable_jobs = FALSE,
                 max_output_tokens = id == "openai")
-  if (id %in% c("gemini","openrouter") && .gen_scalar(model)) {
+  if (id %in% c("gemini","openrouter","qwencloud") && .gen_scalar(model)) {
     routes <- gen_model_routes(id,model)
-    features["vision"] <- any(vapply(routes,function(r) r$operation=="text.generate" && "add_img" %in% unlist(r$inputs),logical(1)))
+    if (length(routes) || id != "qwencloud")
+      features["vision"] <- any(vapply(routes,function(r) r$operation=="text.generate" && "add_img" %in% unlist(r$inputs),logical(1)))
   }
   if (!is.null(custom)) {
     features[c("vision", "tools", "reasoning", "plugins")] <- vapply(
@@ -145,7 +146,7 @@ gen_capabilities <- function(service, model = NULL, reasoning = NULL) {
 # Explicit model/task mappings. An unlisted model is not guessed from its name.
 .gen_image_reference_spec <- function(service, model=NULL) {
   model <- model %||% ""
-  if(service %in% c("gemini","openrouter","fal","replicate")) {
+  if(service %in% c("gemini","openrouter","fal","replicate","qwencloud")) {
     routes <- Filter(function(r) r$operation=="image.generate" && !is.null(r$transport),gen_model_routes(service,model))
     n <- if(length(routes)) routes[[1]]$limits$max_images %||% 0L else 0L
     return(list(supported=n>0,min_images=if(length(routes)) routes[[1]]$limits$min_images %||% 0L else 0L,max_images=n,max_data_uri=4*ceiling(.gen_image_limit/3)+100,qualification=if(length(routes)) "documented" else "unmapped"))
