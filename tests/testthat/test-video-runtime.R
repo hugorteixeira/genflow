@@ -69,13 +69,29 @@ test_that('local narrated clips and ordered assembly produce decodable media', {
 })
 test_that('collection verifies and restores the exact original audio input', {
   f<-video_files()
-  receipt<-list(schema_version=1L,id='same-task',service='fal',model='fal-ai/kling-video/ai-avatar/v2/standard',audio_seconds=1,audio_sha256=genflow:::.genflow_persistence(f$audio,FALSE)$sha256)
-  request<-function(...)list(video=list(url='https://fal.media/clip.mp4'))
-  download<-function(...) {p<-tempfile(fileext='.mp4');file.copy(f$video,p);p}
-  result<-genflow:::.gen_video_collect(receipt,persist=FALSE,request=request,download=download,audio=f$audio)
-  expect_true(result$video$original_audio_preserved)
-  expect_equal(result$video$duration_seconds,1,tolerance=.1)
-  expect_error(genflow:::.gen_video_collect(modifyList(receipt,list(audio_sha256='wrong')),persist=FALSE,request=request,download=download,audio=f$audio),'does not match')
+  receipt <- genflow:::.gen_video_submit("Move", f$image, f$audio, "fal",
+    "fal-ai/kling-video/ai-avatar/v2/standard", request = function(...) list(request_id = "same-task"))
+  request <- function(...) list(video = list(url = "https://fal.media/clip.mp4"))
+  download <- function(...) {p <- tempfile(fileext = ".mp4"); file.copy(f$video, p); p}
+  collect <- function(r) genflow:::.gen_video_collect(r, persist = FALSE, request = request,
+    download = download, audio = f$audio)
+
+  restored <- jsonlite::fromJSON(jsonlite::toJSON(receipt, auto_unbox = TRUE), simplifyVector = FALSE)
+  expect_identical(restored$audio_sha256, receipt$audio_sha256)
+  legacy <- receipt
+  class(legacy$audio_sha256) <- c("hash", "sha256")
+  path <- withr::local_tempfile(fileext = ".rds")
+  saveRDS(legacy, path)
+  for (r in list(restored, readRDS(path))) {
+    result <- collect(r)
+    expect_true(result$video$original_audio_preserved)
+    expect_equal(result$video$duration_seconds, 1, tolerance = .1)
+    expect_identical(result$video_receipt$audio_sha256, receipt$audio_sha256)
+    r$audio_sha256[] <- strrep("0", 64L)
+    expect_error(collect(r), "does not match")
+  }
+  receipt$audio_sha256 <- NULL
+  expect_error(collect(receipt), "does not match")
 })
 test_that('direct, agent and batch calls share the video transport', {
   f<-video_files(); submitted<-list()

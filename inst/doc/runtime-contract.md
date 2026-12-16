@@ -37,7 +37,7 @@ Os campos públicos anteriores permanecem: `response_value`, `service`, `model`,
 | `schema_version` | Versão 1 deste envelope |
 | `inference_status` | `SUCCESS` ou `ERROR`, antes da publicação em disco |
 | `persistence$status` | `saved`, `temporary`, `not_requested` ou `failed` |
-| `persistence$path/bytes/sha256` | Identidade do arquivo quando disponível |
+| `persistence$path/bytes/sha256` | Caminho, tamanho e SHA-256 do arquivo quando disponível. O hash é uma string de 64 dígitos hexadecimais minúsculos. |
 | `error` | NULL ou [diagnóstico v1](diagnostics.md), com código, contexto, causas e resultado |
 | `usage$source` | `provider`, `estimated` ou `unknown` |
 | `usage$input_tokens/output_tokens` | Uso disponível; campos desconhecidos ficam NA |

@@ -818,6 +818,10 @@ test_that("plain STT persistence keeps the existing one-file contract", {
   ))
 
   expect_identical(result$response_value, "Plain transcript.")
+  bytes <- readBin(result$saved_file, "raw", n = file.size(result$saved_file))
+  expect_identical(result$persistence$sha256, paste0(openssl::sha256(bytes)))
+  restored <- jsonlite::fromJSON(jsonlite::toJSON(result, auto_unbox = TRUE), simplifyVector = FALSE)
+  expect_identical(restored$persistence$sha256, result$persistence$sha256)
   expect_false("diarized_transcript" %in% names(result))
   expect_false("saved_metadata_file" %in% names(result))
   expect_identical(

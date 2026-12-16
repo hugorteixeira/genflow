@@ -20,8 +20,10 @@ result <- gen_video("Gentle expressive movement", image="scene.png",
 
 For durable orchestration, call `gen_video_submit()` once, save its receipt,
 poll with `gen_video_poll()`, then use `gen_video_collect(receipt, audio=...)`.
-The receipt contains the task ID and original audio hash, not credentials or
-media. Collection verifies the original audio hash and replaces the provider's
+The receipt stores the task ID and, for original audio, its SHA-256 as a plain
+hexadecimal string. It excludes credentials and media. Polling and collection
+also accept older RDS receipts with an OpenSSL class on that string.
+Collection verifies the original audio hash and replaces the provider's
 track with that audio (AAC in MP4). Polling and collection never submit another
 prediction. An ambiguous submission must not be automatically repeated.
 Provider outputs have limited retention: recover a completed result promptly.

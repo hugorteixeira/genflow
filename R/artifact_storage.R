@@ -87,7 +87,7 @@
   on.exit(close(connection), add = TRUE)
   list(status = if (temporary || !requested) "temporary" else "saved",
        path = path, bytes = unname(file.info(path)$size),
-       sha256 = as.character(openssl::sha256(connection)))
+       sha256 = unclass(as.character(openssl::sha256(connection))))
 }
 
 .genflow_media_directory <- function(directory, kind, persist) {

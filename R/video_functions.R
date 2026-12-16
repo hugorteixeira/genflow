@@ -12,6 +12,11 @@
       !.gen_scalar(receipt$service) || !.gen_scalar(receipt$model) ||
       !receipt$service %in% c("fal","replicate","gemini","openrouter","qwencloud") ||
       !grepl("^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$",receipt$model) || any(strsplit(receipt$model,"/",fixed=TRUE)[[1]] %in% c(".",".."))) stop('Invalid video receipt.',call.=FALSE)
+  # Older RDS receipts retain the OpenSSL class on the hexadecimal string.
+  audio_hash <- receipt[["audio_sha256"]]
+  if (is.character(audio_hash) && inherits(audio_hash, "sha256")) {
+    receipt$audio_sha256 <- unclass(audio_hash)
+  }
   receipt
 }
 .gen_video_url <- function(receipt, status=FALSE) {
