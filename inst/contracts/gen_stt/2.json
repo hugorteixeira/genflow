@@ -39,6 +39,8 @@
         "x-default-by": {
           "field": "service",
           "values": {
+            "gemini": "gemini-transcribe-1",
+            "openrouter": "openai/whisper-1",
             "qwencloud": "qwen3-asr-flash"
           }
         },

@@ -34,7 +34,7 @@
 .genflow_provider_registry <- function() {
   text <- c("openai", "openrouter", "anthropic", names(.GENFLOW_COMPAT_SPECS), "gemini", "qwencloud", "hf", "ollama", "llamacpp")
   image <- c("hf", "fal", "openai", "replicate", "gemini", "openrouter", "qwencloud")
-  stt <- c("openai", "groq", "assemblyai", "cloudflare", "voicegain", "hf", "replicate", "qwencloud", "local-native", "local-openai")
+  stt <- c("openai", "gemini", "openrouter", "groq", "assemblyai", "cloudflare", "voicegain", "hf", "replicate", "qwencloud", "local-native", "local-openai")
   catalog <- setdiff(names(.GENFLOW_PROVIDER_LABELS), c("local-openai", "comfyui", "assemblyai", "cloudflare", "voicegain"))
   out <- lapply(names(.GENFLOW_PROVIDER_LABELS), function(id) {
     list(id = id, label = unname(.GENFLOW_PROVIDER_LABELS[[id]]), kind = "builtin",
@@ -96,24 +96,31 @@
 }
 
 .genflow_openai_sampling <- function(model, reasoning = NULL) {
-  if (grepl("^o[0-9]|search", model)) return(FALSE)
-  if (grepl("^gpt-5[.]([12])($|-)", model)) return(identical(reasoning, "none"))
-  if (grepl("^gpt-5", model)) return(FALSE)
-  TRUE
+  record <- .openai_record(model)
+  if (is.null(record)) return(!grepl("^o[0-9]|^gpt-[5-9]|search", model))
+  record$sampling == "on" || (record$sampling == "none_only" && identical(reasoning, "none"))
 }
 
 #' Inspect implemented provider capabilities without performing inference
 #'
 #' Describes adapter support, not a guarantee that an arbitrary catalog model
 #' accepts every feature. Model-specific restrictions are applied when known;
-#' otherwise `model_support` is `"unverified"`.
+#' otherwise `model_support` is `"unverified"`. For any model,
+#' `model_record` contains the requested and canonical IDs, functional `tags`,
+#' `tag_sources`, unconfirmed `pending` tags, qualified `operations` and routes.
+#' Tags describe the model even if its operation has no Genflow transport.
+#' For example, `decision` means structured choices, separate from `reasoning`.
+#' Reviewed OpenAI models also describe endpoint and sampling policy.
+#' A `vision` tag means image input for text generation. Image editing has
+#' its own tag. Adapter features describe controls available to the caller.
+#' @param directory Optional directory of local catalog CSV files.
 #' @param service Provider identifier or alias.
 #' @param model Optional model identifier for known parameter restrictions.
 #' @param reasoning Optional reasoning effort, for endpoint-specific support.
 #' @return A list with supported modalities, adapter features, sampling support,
 #'   and model qualification status. No credentials are returned.
 #' @export
-gen_capabilities <- function(service, model = NULL, reasoning = NULL) {
+gen_capabilities <- function(service, model = NULL, reasoning = NULL, directory = NULL) {
   id <- .genflow_normalize_service_alias(service)
   spec <- .genflow_provider_registry()[[id]]
   custom <- if (is.null(spec)) .genflow_get_custom_provider(id) else NULL
@@ -123,38 +130,41 @@ gen_capabilities <- function(service, model = NULL, reasoning = NULL) {
                 reasoning = id %in% c("openai", "openrouter", "hf", "qwencloud"), plugins = id == "openrouter",
                 structured_output = FALSE, streaming = FALSE, durable_jobs = FALSE,
                 max_output_tokens = id == "openai")
-  if (id %in% c("gemini","openrouter","qwencloud") && .gen_scalar(model)) {
-    routes <- gen_model_routes(id,model)
-    if (length(routes) || id != "qwencloud")
-      features["vision"] <- any(vapply(routes,function(r) r$operation=="text.generate" && "add_img" %in% unlist(r$inputs),logical(1)))
-  }
   if (!is.null(custom)) {
     features[c("vision", "tools", "reasoning", "plugins")] <- vapply(
       c("supports_vision", "supports_tools", "supports_reasoning", "supports_plugins"),
       function(field) isTRUE(custom[[field]]), logical(1))
   }
-  if (id == "openai" && !is.null(reasoning)) features["tools"] <- FALSE
+  record <- if (.gen_scalar(model) && nzchar(model))
+    .gen_model_record(.gen_record_context(id, directory), model)
+  if (!is.null(record)) {
+    if ((length(record$tags) || id %in% c("gemini", "openrouter")) && !"vision" %in% record$pending)
+      features["vision"] <- features["vision"] && "vision" %in% record$tags &&
+        isTRUE(.gen_match_routes(record$routes, "text.generate", "add_img", TRUE)$compatible)
+    if (id == "openai" && length(record$tags)) features["reasoning"] <- "reasoning" %in% record$tags
+  }
+  if (id == "openai" && (!is.null(reasoning) || identical(record$endpoint, "responses")))
+    features["tools"] <- FALSE
   list(schema_version = 1L, service = id, model = model,
        modalities = if (is.null(custom)) spec$modalities else c(text = TRUE, image = FALSE, stt = FALSE, tts = FALSE, sfx = FALSE, music = FALSE, video = id %in% c("fal", "replicate"), model3d = FALSE),
-       adapter_features = features, model_support = "unverified",
+       adapter_features = features, model_record = record,
+       model_support = if (!length(record$tags)) "unverified" else if (length(record$pending)) "partial" else "documented",
        model_options = stats::setNames(lapply(.gen_parameter_blocks, function(block)
          .gen_model_options_transport(block, id)), .gen_parameter_blocks),
-       image_references = .gen_image_reference_spec(id,model),
+       image_references = .gen_image_reference_spec(id,model,directory),
        sampling_temperature = if (id == "openai" && !is.null(model)) .genflow_openai_sampling(model, reasoning) else NA)
 }
 
 # Explicit model/task mappings. An unlisted model is not guessed from its name.
-.gen_image_reference_spec <- function(service, model=NULL) {
+.gen_image_reference_spec <- function(service, model=NULL, directory=NULL) {
   model <- model %||% ""
   if(service %in% c("gemini","openrouter","fal","replicate","qwencloud")) {
-    routes <- Filter(function(r) r$operation=="image.generate" && !is.null(r$transport),gen_model_routes(service,model))
+    routes <- Filter(function(r) r$operation=="image.generate" && !is.null(r$transport),gen_model_routes(service,model,directory))
     n <- if(length(routes)) routes[[1]]$limits$max_images %||% 0L else 0L
     return(list(supported=n>0,min_images=if(length(routes)) routes[[1]]$limits$min_images %||% 0L else 0L,max_images=n,max_data_uri=4*ceiling(.gen_image_limit/3)+100,qualification=if(length(routes)) "documented" else "unmapped"))
   }
   model <- tolower(model)
-  openai <- service == "openai" && (
-    model %in% c("gpt-image-2.6-sunburst", "gpt-image-2.6-flare") ||
-    grepl("^gpt-image-(1[.]5|1-mini|2|2[.]5-(sunburst|flare))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",model))
+  openai <- service == "openai" && "image.edit" %in% .openai_record(model)$tags
   list(supported=openai, max_images=if(openai) 16L else 0L,
     max_data_uri=if(openai) 20971520 else 4*ceiling(.gen_image_limit/3)+100,
     qualification=if(openai) "documented" else "unmapped")

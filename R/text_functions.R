@@ -89,7 +89,8 @@
                             timeout_secs = 80,
                             max_output_tokens = NULL,
                               model_options = list()) {
-  use_responses <- !is.null(reasoning)
+  record <- .openai_record(model)
+  use_responses <- !is.null(reasoning) || identical(record$endpoint, "responses")
   api_url <- if (use_responses) {
     "https://api.openai.com/v1/responses"
   } else {
@@ -131,9 +132,9 @@
     body <- list(
       model = model,
       input = input_payload,
-      temperature = temp_v,
-      reasoning = list(effort = reasoning)
+      temperature = temp_v
     )
+    if (!is.null(reasoning)) body$reasoning <- list(effort = reasoning)
     if (isTRUE(tools)) {
       warning("OpenAI reasoning via the responses endpoint currently ignores `tools`.")
     }
@@ -2094,8 +2095,12 @@
 #'   the response when saving.
 #' @param add Optional; additional content to append to `context`. Accepts character
 #'   strings, file paths (`.txt`/`.csv`), data frames, matrices, or lists.
-#' @param add_img Optional character; path to an image file to include (for
-#'   multimodal-capable models).
+#' @param add_img Optional image input for multimodal text models. For OpenAI
+#'   use [gen_model_choices()] with operation `text.generate` and input `add_img`
+#'   to find models with the `vision` tag.
+#' @param context_video,context_audio,pdf Optional video, audio or PDF inputs.
+#'   Use only on routes which explicitly support the corresponding input role
+#'   in [gen_model_routes()].
 #' @param directory Character; directory to save responses and metadata. Defaults
 #'   to `tools::R_user_dir("agent_models", which = "data")` when `NULL`.
 #' @param label Optional character; label for the saved response. Defaults to a
@@ -2107,8 +2112,11 @@
 #'   `"llamacpp"`), or a custom id configured with
 #'   [set_provider_openai_compat()].
 #' @param model Character; model identifier for the chosen `service`.
-#' @param temp Optional numeric; sampling temperature. If `NULL`, defaults to 1.
-#' @param reasoning One of minimal, low, medium, high, or xhigh.
+#' @param temp Numeric sampling temperature. The OpenAI adapter omits this
+#'   field when [gen_capabilities()] reports `sampling_temperature = FALSE`.
+#' @param reasoning Optional reasoning effort. Accepted levels depend on the
+#'   model. Leave unset to use the provider default. OpenAI models restricted
+#'   to Responses use that endpoint even when this argument is unset.
 #' @param tools Logical, list, or JSON object. Use `TRUE` with definitions in
 #'   `my_tools`, or pass tool definitions directly as a list/JSON object.
 #' @param plugins Optional list or JSON string describing provider-specific

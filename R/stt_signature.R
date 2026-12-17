@@ -430,6 +430,8 @@ gen_stt_signature <- function(service = "openai",
 #' @noRd
 .stt_signature_endpoint <- function(service, base_url = NULL, model = NULL) {
   switch(service,
+    "gemini" = ,
+    "openrouter" = paste0(.gen_media_origin(service), .stt_media_path(service, model)),
     "openai" = "https://api.openai.com/v1/audio/transcriptions",
     "groq" = "https://api.groq.com/openai/v1/audio/transcriptions",
     "assemblyai" = c(

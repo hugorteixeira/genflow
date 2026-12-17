@@ -377,6 +377,26 @@ Volume, fades and timeline composition are separate from generation.
 
 ## 🎙️ ASR for real-world recordings
 
+Gemini and OpenRouter transcribe prerecorded files directly. Set
+`GOOGLE_API_KEY` (or `GEMINI_API_KEY`) or `OPENROUTER_API_KEY` for the selected
+service. Refresh its catalog to discover compatible file models.
+
+```r
+gen_update_models(provider = "openrouter")
+choices <- gen_model_choices("openrouter", "audio.transcribe", "audio")
+choices$model[choices$compatible & !choices$needs_inputs]
+
+gen_stt("note.mp3", service = "gemini", model = "gemini-transcribe-1")
+gen_stt("note.mp3", service = "openrouter", model = "google/gemini-3.5-transcribe")
+```
+
+Gemini sends inline audio and supports speaker labels for up to 15 minutes per
+request. For larger recordings, use compressed audio and an explicit
+`chunk_segment_seconds` within the limits of the selected service.
+`timestamps = TRUE` requests word timings on Gemini or segment timings on
+OpenRouter where supported. Neither adapter accepts a free-form prompt.
+Streaming and batch-only models are excluded from these choices.
+
 `gen_stt()` can prepare a recording, split it into contiguous fixed-duration
 chunks when requested, resume completed parts, retry transient failures,
 namespace independently produced speaker labels, and return one auditable
@@ -631,6 +651,109 @@ Remote Hugging Face inference (`hf`) and downloaded native audio models
 (`local-native`) are intentionally separate catalogs. In the app, use
 **Models** to choose provider/model pairs and **Local** to configure or diagnose
 the runtime that executes them.
+
+### Model capabilities across services
+
+`gen_models(include_tags = TRUE)` returns one row per service and exact model
+ID. `gen_capabilities(service, model)$model_record` exposes the same tags, their
+sources, routes and pending capabilities. These reads are offline. They combine
+provider metadata and all qualified endpoints for one ID, keeping services separate.
+A model can be listed with tags even when Genflow has no transport for it.
+The `operations` column lists integrations. Use `gen_model_match()` with the
+intended input roles before running a request.
+Use `directory` to select a particular catalog. Existing six-column consumers
+can keep calling `gen_models()` without arguments.
+
+```r
+catalog <- gen_models(include_tags = TRUE)
+vision <- vapply(catalog$tags, function(x) "vision" %in% x, logical(1))
+catalog[vision, c("service", "model", "canonical_id")]
+choices <- gen_model_choices("gemini", "text.generate", "add_img")
+choices$model[choices$compatible %in% TRUE & !choices$needs_inputs]
+gen_capabilities("local-native", "stable-audio-3-medium")$model_record$tags
+```
+
+| Tag | Meaning |
+| --- | --- |
+| `decision`, `classification`, `scoring`, `rerank` | Structured decisions, classification, scoring and ranking |
+| `text.generate`, `vision` | Text generation and image understanding |
+| `audio.input`, `video.input`, `pdf` | Context accepted for text generation |
+| `reasoning`, `tools` | Model features. Check `adapter_features` for available controls. |
+| `image.generate`, `image.edit` | Image output and image references |
+| `audio.transcribe`, `audio.speak` | File transcription and speech synthesis |
+| `audio.music`, `audio.sfx` | Music and sound effects |
+| `video.generate`, `video.edit`, `video.extend`, `video.upscale` | Video generation, editing, extension and upscaling |
+| `model3d.generate`, `model3d.edit` | 3D reconstruction or editing |
+| `image.output`, `video.output`, `audio.output` | Known output medium with no more specific task identified |
+
+For example, a Gemini `createDecision` method maps to `decision`. The
+[Qwen decision model](https://docs.qwencloud.com/models/decision-model-stable)
+also declares classification and scoring. A thinking flag alone yields
+`reasoning`. A generic `generateContent` method cannot identify the output
+medium. For catalogs that supply IDs only, reviewed exceptions fill gaps.
+
+The updater translates Hugging Face pipeline tags, fal endpoint categories,
+[Replicate schemas](https://replicate.com/docs/reference/http/) and
+[OpenRouter video tasks](https://openrouter.ai/docs/api/api-reference/video-generation/list-videos-models).
+It reads MIME types or file extensions from examples without downloading
+files. A generic URI is insufficient. A live Hub entry served only by a
+third party may have a tag but no matching native inference transport.
+
+```r
+models <- gen_models(include_tags = TRUE)
+models[vapply(models$tags, function(x) "decision" %in% x, logical(1)),
+       c("service", "model", "tags", "operations")]
+gen_show_models(type = c("image.edit", "video.extend"))
+```
+
+The tag list describes the model. `gen_model_choices()` and
+`gen_model_match()` evaluate a specific operation, its transport and input
+requirements. A single model may have multiple endpoints with different
+required arguments. Only qualified routes can enable an operation. Empty tags
+mean insufficient evidence. A `pending_tags` entry means that a particular
+capability is still unverified. The legacy Vision type is displayed as Chat.
+Use `gen_show_models(type = "vision")` or `gen_show_models(type = "reasoning")`
+to filter by tag. The Shiny Models table marks pending tags with a question
+mark. `gen_native_models(include_tags = TRUE)` also identifies auxiliary
+weights for voice activity detection, speaker segmentation and punctuation.
+
+`gen_update_models()` refreshes the chosen service. For example, the
+[OpenRouter catalog](https://openrouter.ai/docs/guides/overview/models) supplies
+modalities and supported parameters, [Gemini](https://ai.google.dev/api/models)
+can supply a base ID and thinking support, and
+[Claude](https://platform.claude.com/docs/en/api/models/list) publishes
+capabilities per model. Local discovery reads
+[Ollama model details](https://docs.ollama.com/api-reference/show-model-details)
+within a time budget and the
+[llama.cpp server catalog](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+A local filename or a custom server's vision setting alone cannot confirm
+image input. Native speech choices use the current managed inventory.
+
+#### OpenAI model capabilities
+
+The [Models endpoint](https://developers.openai.com/api/reference/resources/models/methods/list/)
+supplies the IDs visible to an account. The installed OpenAI registry qualifies
+those IDs and their documented snapshots when opening or updating the catalog.
+An update never adds a reviewed ID that the account did not list.
+
+```r
+record <- gen_capabilities("openai", "gpt-6.2-sol")$model_record
+record$tags  # text.generate, vision, reasoning
+catalog <- gen_models("openai", include_tags = TRUE)
+choices <- gen_model_choices("openai", "text.generate", "add_img")
+choices$model[choices$compatible %in% TRUE]
+```
+
+`model` stays the exact provider ID and `canonical_id` identifies its family
+record. The legacy `type` column remains available. `vision` means image input
+for text generation. It is distinct from `image.generate`, `image.edit`,
+`audio.transcribe` and `audio.speak`. The legacy `gen_show_models(type = "vision")`
+filter uses this tag. Model choices expose `capability_tags` and distinguish
+supported (`TRUE`), incompatible (`FALSE`) and unverified (`NA`) inputs.
+Unreviewed IDs and configuration-specific pending tags remain unconfirmed.
+Inspect `record$source` for the reference. A documented capability does not
+guarantee account access. GPT-6.2 Sol and Astra omit temperature, and
+Responses-only text models select the Responses endpoint automatically.
 
 ## 🔧 Function Reference
 

@@ -794,22 +794,22 @@
     list(model = "qwen3-tts-instruct-flash", type = "TTS", description = "Qwen3 TTS Instruct Flash speech synthesis with style instructions"),
     list(model = "qwen3-asr-flash", type = "STT", description = "Qwen3 ASR Flash multilingual speech recognition"),
     # Text & multimodal chat models
-    list(model = "qwen4-max", type = "Vision", description = "Qwen 4 Max flagship multimodal reasoning LLM"),
-    list(model = "qwen3.8-max", type = "Vision", description = "Qwen 3.8 Max flagship multimodal LLM"),
-    list(model = "qwen3.8-flash", type = "Vision", description = "Qwen 3.8 Flash fast multimodal LLM"),
-    list(model = "qwen3.7-plus", type = "Vision", description = "Qwen 3.7 Plus balanced multimodal LLM"),
-    list(model = "qwen3.5-plus", type = "Vision", description = "Qwen 3.5 Plus multimodal LLM"),
-    list(model = "qwen3.5-flash", type = "Vision", description = "Qwen 3.5 Flash fast multimodal LLM"),
+    list(model = "qwen4-max", type = "Chat", description = "Qwen 4 Max flagship multimodal reasoning LLM"),
+    list(model = "qwen3.8-max", type = "Chat", description = "Qwen 3.8 Max flagship multimodal LLM"),
+    list(model = "qwen3.8-flash", type = "Chat", description = "Qwen 3.8 Flash fast multimodal LLM"),
+    list(model = "qwen3.7-plus", type = "Chat", description = "Qwen 3.7 Plus balanced multimodal LLM"),
+    list(model = "qwen3.5-plus", type = "Chat", description = "Qwen 3.5 Plus multimodal LLM"),
+    list(model = "qwen3.5-flash", type = "Chat", description = "Qwen 3.5 Flash fast multimodal LLM"),
     list(model = "qwen-max", type = "Chat", description = "Qwen Max flagship text LLM"),
     list(model = "qwen-plus", type = "Chat", description = "Qwen Plus balanced text LLM"),
     list(model = "qwen-turbo", type = "Chat", description = "Qwen Turbo fast text LLM"),
     list(model = "qwen3-coder-plus", type = "Chat", description = "Qwen 3 Coder Plus coding LLM"),
-    list(model = "qwen3-vl-plus", type = "Vision", description = "Qwen 3 VL Plus vision-language multimodal LLM"),
-    list(model = "qwen3-omni-flash", type = "Vision", description = "Qwen 3 Omni Flash multimodal text, image, audio, and video LLM")
+    list(model = "qwen3-vl-plus", type = "Chat", description = "Qwen 3 VL Plus vision-language multimodal LLM"),
+    list(model = "qwen3-omni-flash", type = "Chat", description = "Qwen 3 Omni Flash multimodal text, image, audio, and video LLM")
   )
 }
 
-.qwencloud_classify_discovered <- function(id, description = "") {
+.qwencloud_classify_discovered <- function(id, description = "", metadata = list()) {
   reviewed <- .gen_reviewed_routes("qwencloud", id)
   if (length(reviewed)) {
     op <- reviewed[[1L]]$operation
@@ -819,7 +819,7 @@
       `image.generate` = "Image",
       `audio.speak` = "TTS",
       `audio.transcribe` = "STT",
-      `text.generate` = if ("add_img" %in% unlist(reviewed[[1L]]$inputs)) "Vision" else "Chat",
+      `text.generate` = "Chat",
       "Unknown"
     )
     return(list(type = type, routes = reviewed))
@@ -829,6 +829,11 @@
   if (grepl("embed|embedding", low)) {
     return(list(type = "Embedding", routes = list()))
   }
+  features <- .gen_discovered_features(metadata, "qwencloud")
+  if (low == "decision-model" || "decision" %in% features)
+    return(list(type = "Decision", routes = list()))
+  if ("nonchat" %in% features)
+    return(list(type = .gen_catalog_type("Unknown", features), routes = list()))
   if (grepl("realtime|livetranslate|-s2s-|rerank|tongyi-tingwu|decision-model", low)) {
     return(list(type = "Unknown", routes = list()))
   }
@@ -855,12 +860,14 @@
   if (grepl("asr|whisper|paraformer|sensevoice", low)) {
     return(list(type = "STT", routes = list(.gen_route("audio.transcribe", "audio", "text", "audio", "qwencloud", source))))
   }
-  vision <- grepl("vl|omni|qwen4|qwen3\\.[5-9]|qvq", low)
-  inputs <- if (grepl("omni", low)) c("add_img", "context_video", "context_audio") else if (vision) c("add_img", "context_video") else character()
-  list(
-    type = if (vision) "Vision" else "Chat",
-    routes = list(.gen_route("text.generate", inputs, "text", character(), "qwencloud", source))
-  )
+  # A family name alone does not establish multimodal input support.
+  arch <- metadata$architecture
+  if (!is.list(arch)) arch <- list()
+  modes <- unlist(arch$input_modalities %||% metadata$input_modalities)
+  inputs <- c(if ("vision" %in% features) "add_img",
+              if ("video" %in% modes) "context_video", if ("audio" %in% modes) "context_audio")
+  list(type = "Chat", routes = list(.gen_route("text.generate", inputs, "text", character(),
+    "qwencloud", source, limits = list(features = as.list(features)))))
 }
 
 .update_models_qwencloud <- function(directory = NULL, verbose = TRUE, request = .qwencloud_request) {
@@ -881,8 +888,9 @@
     if (!nzchar(id) || id %in% seen) next
     seen <- c(seen, id)
     desc <- as.character(entry$description %||% entry$owned_by %||% "")[[1L]]
-    cls <- .qwencloud_classify_discovered(id, desc)
-    rows[[length(rows) + 1L]] <- .gen_catalog_row("qwencloud", id, cls$type, desc, cls$routes)
+    cls <- .qwencloud_classify_discovered(id, desc, entry)
+    rows[[length(rows) + 1L]] <- .gen_catalog_row("qwencloud", id, cls$type, desc, cls$routes,
+      features = .gen_discovered_features(entry, "qwencloud"))
   }
 
   # Merge curated flagship media & multimodal entries omitted by /compatible-mode/v1/models.

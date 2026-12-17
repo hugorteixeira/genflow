@@ -4,13 +4,21 @@
 \alias{gen_models}
 \title{Read full model catalog data without printing or truncating descriptions}
 \usage{
-gen_models(provider = NULL, directory = NULL)
+gen_models(provider = NULL, directory = NULL, include_tags = FALSE)
 }
 \arguments{
 \item{provider}{Optional provider identifiers.}
 
 \item{directory}{Catalog directory. Defaults to \code{genflow.models_dir}, then
 \code{tools::R_user_dir("agent_models", "data")}.}
+
+\item{include_tags}{Add \code{canonical_id} and a list column of capability \code{tags}.
+Each service and model pair appears once. Tags include provider-declared
+tasks, even when no adapter can run them. \code{operations} lists operations
+with a Genflow transport. Check \code{\link[=gen_model_match]{gen_model_match()}} for a particular
+request and its required inputs. \code{pending_tags} contains
+unverified capabilities. The legacy type Vision becomes Chat in both views.
+Availability comes from the CSV. See \code{\link[=gen_capabilities]{gen_capabilities()}} for sources.}
 }
 \value{
 A data frame with \code{service}, \code{model}, \code{type}, \code{pricing}, \code{description}

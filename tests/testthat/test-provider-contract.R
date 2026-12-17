@@ -107,7 +107,7 @@ test_that("OpenAI output caps reach both endpoints through direct, agent and bat
   expect_length(seen, 3L)
 })
 
-test_that("HF non-chat catalog entries match executable adapter routes", {
+test_that("HF live models retain provider tasks without enabling unsupported transports", {
   model <- function(id, task, provider) list(id = id, pipeline_tag = task,
     inferenceProviderMapping = list(list(provider = provider, status = "live")))
   catalog <- genflow:::.hf_models_to_catalog(list(
@@ -118,7 +118,15 @@ test_that("HF non-chat catalog entries match executable adapter routes", {
     model("unsupported-tts", "text-to-speech", "hf-inference"),
     model("chat-supported", "text-generation", "other-provider")
   ))
-  expect_setequal(catalog$model, c("image-supported", "stt-supported", "chat-supported"))
+  root <- withr::local_tempdir()
+  .hf_write_catalog(catalog, root, "hf", FALSE)
+  records <- gen_models("hf", root, TRUE)
+  expect_equal(nrow(records), 6L)
+  expect_setequal(records$model[lengths(records$operations)>0],
+                  c("image-supported", "stt-supported", "chat-supported"))
+  expect_identical(records$tags[[match("unsupported-video", records$model)]], "video.generate")
+  expect_identical(records$tags[[match("unsupported-tts", records$model)]], "audio.speak")
+  expect_false(gen_model_match("hf", "image-external", "image.generate", directory=root)$compatible)
 })
 
 test_that("capability and credential descriptions derive from executable adapters", {

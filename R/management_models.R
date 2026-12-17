@@ -3,22 +3,29 @@
 #' @param provider Optional provider identifiers.
 #' @param directory Catalog directory. Defaults to `genflow.models_dir`, then
 #'   `tools::R_user_dir("agent_models", "data")`.
+#' @param include_tags Add `canonical_id` and a list column of capability `tags`.
+#'   Each service and model pair appears once. Tags include provider-declared
+#'   tasks, even when no adapter can run them. `operations` lists operations
+#'   with a Genflow transport. Check [gen_model_match()] for a particular
+#'   request and its required inputs. `pending_tags` contains
+#'   unverified capabilities. The legacy type Vision becomes Chat in both views.
+#'   Availability comes from the CSV. See [gen_capabilities()] for sources.
 #' @return A data frame with `service`, `model`, `type`, `pricing`, `description`
 #'   and `source_file`. Empty catalogs retain these columns. No remote calls.
 #' @export
-gen_models <- function(provider = NULL, directory = NULL) .gen_management({
+gen_models <- function(provider = NULL, directory = NULL, include_tags = FALSE) .gen_management({
   directory <- .gen_management_path(directory, "directory")
   if (!is.null(provider)) {
     .gen_management_assert(is.character(provider) && !anyNA(provider) &&
       all(nzchar(trimws(provider))), "provider")
     provider <- vapply(provider, .genflow_normalize_service_alias, character(1))
   }
-  rows <- .genflow_model_catalog(directory)
+  .gen_management_flag(include_tags, "include_tags")
+  rows <- .genflow_model_catalog(directory, provider)
   fields <- c("service", "model", "type", "pricing", "description", "source_file")
   if (!nrow(rows)) rows <- as.data.frame(stats::setNames(rep(list(character()), length(fields)), fields))
-  if (!is.null(provider)) rows <- rows[rows$service %in% provider, , drop = FALSE]
   rownames(rows) <- NULL
-  rows
+  if (include_tags) .gen_model_tags(rows, .gen_model_records(rows, directory)) else rows
 })
 
 #' Read or replace favorite model selections
@@ -156,13 +163,14 @@ gen_model_favorites <- function(models = NULL, directory = NULL, catalog = NULL,
   }
   matched_idx <- match(paste(tolower(favorites$service), favorites$model, sep = "||"), catalog_keys)
   matched_types <- catalog_types[matched_idx]
-  missing_type <- !nzchar(favorites$type)
+  missing_type <- !nzchar(favorites$type) |
+    (tolower(favorites$type) == "vision" & nzchar(matched_types))
   favorites$type[missing_type] <- matched_types[missing_type]
   favorites$type[is.na(favorites$type)] <- ""
   unique(favorites)
 }
 
-.genflow_model_catalog <- function(directory = NULL) {
+.genflow_model_catalog <- function(directory = NULL, provider = NULL) {
   dir <- .genflow_resolve_models_dir(directory)
   if (!dir.exists(dir)) {
     return(data.frame())
@@ -176,7 +184,7 @@ gen_model_favorites <- function(models = NULL, directory = NULL, catalog = NULL,
     fallback_service <- tolower(tools::file_path_sans_ext(basename(path)))
     if (.genflow_is_retired_service(fallback_service)) return(NULL)
     df <- tryCatch(
-      read.csv(path, stringsAsFactors = FALSE, check.names = FALSE),
+      read.csv(path, stringsAsFactors = FALSE, check.names = FALSE, colClasses = "character"),
       error = function(e) NULL
     )
     if (is.null(df) || nrow(df) == 0) {
@@ -199,6 +207,7 @@ gen_model_favorites <- function(models = NULL, directory = NULL, catalog = NULL,
       character(1),
       USE.NAMES = FALSE
     )
+    if (!is.null(provider)) df <- df[df$service %in% provider, , drop = FALSE]
     # The Python/Transformers bridge was retired. Ignore old user catalogs
     # without deleting user-owned data.
     df <- df[!.genflow_is_retired_service(df$service), , drop = FALSE]
@@ -232,6 +241,9 @@ gen_model_favorites <- function(models = NULL, directory = NULL, catalog = NULL,
       df$type[[i]] <- .gen_native_model_type(if (nzchar(native_path)) native_path else df$model[[i]])
     }
     df$type <- as.character(df$type)
+    df$type[df$type %in% "Vision"] <- "Chat"
+    openai <- which(df$service == "openai")
+    df$type[openai] <- vapply(df$model[openai], .openai_type, character(1))
     for (i in seq_len(nrow(df))) if (!is.null(.gen_video_profile(df$service[[i]],df$model[[i]]))) df$type[[i]] <- "Video"
     for (p in gen_3d_models()) df$type[df$service==p$service & df$model==p$model] <- "Model3D"
 
@@ -265,6 +277,7 @@ gen_model_favorites <- function(models = NULL, directory = NULL, catalog = NULL,
   }
 
   out <- do.call(rbind, catalogs)
+  out <- out[!duplicated(out[c("service", "model")]), , drop = FALSE]
   rownames(out) <- NULL
   out
 }

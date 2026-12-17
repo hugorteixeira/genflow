@@ -8,17 +8,21 @@
 #' @param cache_dirs Optional read-only inventory directories. Only regular
 #'   files directly in the canonical CrispASR cache are manageable.
 #' @param managed_only Return only manageable files.
+#' @param include_tags Include the canonical ID and functional tags from
+#'   [gen_capabilities()] for each file. Auxiliary weights have separate tags.
 #' @return `gen_native_models()` returns a data frame with path, filename,
 #'   quantization, size, source URL, managed/selected flags, `repository`, and
 #'   `modality` (stt, tts or unknown). Modality describes recognized model
 #'   families, not a guarantee that the installed executable can run them.
 #'   Unknown repository provenance is an empty string, never guessed.
 #' @export
-gen_native_models <- function(config = NULL, cache_dirs = NULL, managed_only = FALSE) .gen_management({
+gen_native_models <- function(config = NULL, cache_dirs = NULL, managed_only = FALSE,
+                              include_tags = FALSE) .gen_management({
   config <- .gen_native_config(config)
   if (!is.null(cache_dirs)) .gen_management_assert(is.character(cache_dirs) &&
     !anyNA(cache_dirs) && all(nzchar(cache_dirs)), "cache_dirs")
   .gen_management_flag(managed_only, "managed_only")
+  .gen_management_flag(include_tags, "include_tags")
   rows <- .genflow_crispasr_inventory(config, cache_dirs)
   rows$repository <- .genflow_native_repository(rows$source_url, rows$filename)
   rows$modality <- tolower(vapply(seq_len(nrow(rows)), function(i)
@@ -28,6 +32,12 @@ gen_native_models <- function(config = NULL, cache_dirs = NULL, managed_only = F
     rows$path == normalizePath(path.expand(tts_model),mustWork=FALSE) |
     (identical(tts_model,basename(tts_model)) & rows$filename == tts_model)
   if (managed_only) rows <- rows[rows$managed, , drop = FALSE]
+  if (include_tags) {
+    ctx <- .gen_record_context("local-native", NULL)
+    records <- lapply(seq_len(nrow(rows)), function(i)
+      .gen_model_record(ctx, rows$filename[[i]], toupper(rows$modality[[i]]), rows$path[[i]]))
+    rows <- .gen_model_tags(rows, records)
+  }
   rownames(rows) <- NULL
   rows
 })

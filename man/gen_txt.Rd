@@ -52,8 +52,9 @@ the response when saving.}
 \item{add}{Optional; additional content to append to \code{context}. Accepts character
 strings, file paths (\code{.txt}/\code{.csv}), data frames, matrices, or lists.}
 
-\item{add_img}{Optional character; path to an image file to include (for
-multimodal-capable models).}
+\item{add_img}{Optional image input for multimodal text models. For OpenAI
+use \code{\link[=gen_model_choices]{gen_model_choices()}} with operation \code{text.generate} and input \code{add_img}
+to find models with the \code{vision} tag.}
 
 \item{directory}{Character; directory to save responses and metadata. Defaults
 to \code{tools::R_user_dir("agent_models", which = "data")} when \code{NULL}.}
@@ -70,9 +71,12 @@ sanitized derivation of \code{context}.}
 
 \item{model}{Character; model identifier for the chosen \code{service}.}
 
-\item{temp}{Optional numeric; sampling temperature. If \code{NULL}, defaults to 1.}
+\item{temp}{Numeric sampling temperature. The OpenAI adapter omits this
+field when \code{\link[=gen_capabilities]{gen_capabilities()}} reports \code{sampling_temperature = FALSE}.}
 
-\item{reasoning}{One of minimal, low, medium, high, or xhigh.}
+\item{reasoning}{Optional reasoning effort. Accepted levels depend on the
+model. Leave unset to use the provider default. OpenAI models restricted
+to Responses use that endpoint even when this argument is unset.}
 
 \item{tools}{Logical, list, or JSON object. Use \code{TRUE} with definitions in
 \code{my_tools}, or pass tool definitions directly as a list/JSON object.}
@@ -114,6 +118,10 @@ NULL retains the provider default. A cap may produce truncated output.}
 
 \item{parameter_schema}{Portable snapshot from \code{\link[=gen_resolve_parameter_schema]{gen_resolve_parameter_schema()}}.
 Nonempty options without a snapshot resolve the current registered schema.}
+
+\item{context_video, context_audio, pdf}{Optional video, audio or PDF inputs.
+Use only on routes which explicitly support the corresponding input role
+in \code{\link[=gen_model_routes]{gen_model_routes()}}.}
 }
 \value{
 A list with elements: \code{response_value}, \code{label}, \code{label_cat},

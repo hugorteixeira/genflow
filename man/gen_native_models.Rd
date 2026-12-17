@@ -11,7 +11,12 @@
 \alias{gen_native_model_remove}
 \title{Inspect and manage native model files}
 \usage{
-gen_native_models(config = NULL, cache_dirs = NULL, managed_only = FALSE)
+gen_native_models(
+  config = NULL,
+  cache_dirs = NULL,
+  managed_only = FALSE,
+  include_tags = FALSE
+)
 
 gen_native_model_reference(selector)
 
@@ -41,6 +46,9 @@ gen_native_model_remove(path, protected_models = character(), config = NULL)
 files directly in the canonical CrispASR cache are manageable.}
 
 \item{managed_only}{Return only manageable files.}
+
+\item{include_tags}{Include the canonical ID and functional tags from
+\code{\link[=gen_capabilities]{gen_capabilities()}} for each file. Auxiliary weights have separate tags.}
 
 \item{selector}{Exact Hugging Face file reference, including \verb{hf download}
 input and normal \verb{/blob/} links. Check/download also accept CrispASR \code{auto}

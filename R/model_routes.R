@@ -104,11 +104,29 @@
   list()
 }
 
+# Known file models are usable before the first catalog refresh. When a provider
+# publishes its transcription catalog, only its advertised routes are listed.
+.stt_file_models <- list(
+  gemini = c("gemini-transcribe-1", "gemini-3.5-transcribe"),
+  openrouter = c("openai/whisper-1", "google/gemini-3.5-transcribe")
+)
+
+.gen_stt_route <- function(service, source, revision=NULL, available=TRUE) {
+  .gen_route("audio.transcribe","audio","text","audio",transport=if (available) service,
+    source=source,revision=revision)
+}
+
 .gen_reviewed_routes <- function(service,model) {
   if (!.gen_scalar(model)) return(list())
   reconstruction <- .gen_3d_model_route(service,model)
   if (!is.null(reconstruction)) return(list(reconstruction))
+  if (service == "openai") return(.openai_routes(.openai_record(model)))
   if (service == "local-native") return(.gen_native_sound_routes(model))
+  if (model %in% .stt_file_models[[service]]) {
+    source <- if (service == "gemini") paste0("https://generativelanguage.googleapis.com/v1beta/models/",model) else
+      .gen_openrouter_catalog_url("transcription")
+    return(list(.gen_stt_route(service,source)))
+  }
   if(service=="replicate" && model=="openai/whisper")
     return(list(.gen_route("audio.transcribe","audio","text","audio",service,"https://replicate.com/openai/whisper/api/schema")))
   if(service=="replicate" && model=="qwen/qwen3-tts")
@@ -139,7 +157,14 @@
     return(list(.gen_route("audio.music","lyrics","audio",transport=service,source="https://openrouter.ai/collections/audio-models")))
   if (service=="qwencloud") {
     source <- "https://qwencloud.com/docs"
-    if (model %in% c("qwen4-max","qwen3.8-max","qwen3.8-flash","qwen3.7-plus","qwen3.5-plus","qwen3.5-flash","qwen3-vl-plus"))
+    if (model %in% c("qwen3.7-max", "qwen3.6-flash", "qwen4-max")) {
+      # Old compatibility catalogs inferred vision for the entire 3.x family.
+      source <- paste0("https://docs.qwencloud.com/models/", gsub(".", "-", model, fixed = TRUE))
+      roles <- if (model == "qwen3.7-max") character() else c("add_img", "context_video")
+      return(list(.gen_route("text.generate", roles, "text", transport = service, source = source,
+                             limits = list(features = list("reasoning")))))
+    }
+    if (model %in% c("qwen3.8-max","qwen3.8-flash","qwen3.7-plus","qwen3.5-plus","qwen3.5-flash","qwen3-vl-plus"))
       return(list(.gen_route("text.generate",c("add_img","context_video"),"text",transport=service,source=source)))
     if (model == "qwen3-omni-flash")
       return(list(.gen_route("text.generate",c("add_img","context_video","context_audio"),"text",transport=service,source=source)))
@@ -173,26 +198,33 @@
   jsonlite::fromJSON(httr::content(r,as="text",encoding="UTF-8"),simplifyVector=FALSE)
 }
 
-.gen_catalog_row <- function(service,id,type,description,routes,pricing="") {
+.gen_catalog_row <- function(service,id,type,description,routes,pricing="",features=character()) {
   if (!.gen_scalar(id) || !nzchar(id)) stop("Missing model identifier.")
   data.frame(service=service,model=id,type=type,pricing=pricing,description=description %||% "",
+    features=paste(unique(features),collapse="|"),
     routes=as.character(jsonlite::toJSON(unname(routes),auto_unbox=TRUE,null="null")),stringsAsFactors=FALSE)
 }
 
 .gen_openrouter_row <- function(x,kind) {
   id <- x$id; reviewed <- .gen_reviewed_routes("openrouter",id)
-  source <- paste0("https://openrouter.ai/api/v1/",if(kind=="speech") "models?output_modalities=speech" else kind)
-  input <- unlist(x$architecture$input_modalities)
-  output <- unlist(x$architecture$output_modalities)
+  source <- .gen_openrouter_catalog_url(kind)
+  input <- .gen_modalities(x$architecture$input_modalities)
+  output <- .gen_modalities(x$architecture$output_modalities)
   routes <- list()
-  if (kind=="speech") {
+  if (kind=="transcription") {
+    available <- "audio" %in% input && "transcription" %in% output &&
+      "/api/v1/audio/transcriptions" %in% unlist(x$endpoints)
+    routes <- list(.gen_stt_route("openrouter",source,x$canonical_slug,available))
+    type <- "STT"
+  } else if (kind=="speech") {
     routes <- list(.gen_route("audio.speak",if(startsWith(id,"google/")) "instructions","audio",transport=if(length(x$supported_voices) && "/api/v1/audio/speech" %in% unlist(x$endpoints) && !grepl("dialogue",id,fixed=TRUE)) "openrouter",source=source,revision=x$canonical_slug,
       limits=list(voices=x$supported_voices,wire_format=if(startsWith(id,"google/") || startsWith(id,"heygen/")) "pcm" else "mp3",sample_rate=if(startsWith(id,"heygen/")) 44100 else 24000)))
     type <- "TTS"
   } else if (kind=="models") {
     roles <- c(image="add_img",audio="context_audio",video="context_video",file="pdf")
-    if ("text" %in% input && "text" %in% output && !any(vapply(reviewed,function(r) identical(r$operation,"audio.music"),logical(1)))) routes <- list(.gen_route("text.generate",unname(roles[intersect(names(roles),input)]),
-      "text",transport="openrouter",source=source,revision=x$canonical_slug))
+    if ("text" %in% input && "text" %in% output && !("decision" %in% output || id == "google/lyria-4") && !any(vapply(reviewed,function(r) identical(r$operation,"audio.music"),logical(1)))) routes <- list(.gen_route("text.generate",unname(roles[intersect(names(roles),input)]),
+      "text",transport="openrouter",source=source,revision=x$canonical_slug,
+      limits=list(features=as.list(intersect(c("reasoning","tools"), unlist(x$supported_parameters))))))
     if ("audio" %in% output) routes <- c(routes,Filter(function(r) identical(r$operation,"audio.music"),reviewed))
     type <- if ("audio.music" %in% vapply(reviewed,`[[`,"","operation")) "Music" else if ("text" %in% output) "Chat" else "Unknown"
   } else if (kind=="images/models") {
@@ -219,7 +251,7 @@
   }
   price <- x$pricing
   pricing <- if (!is.null(price$prompt) && !is.null(price$completion)) paste(1e6*as.numeric(price$prompt),1e6*as.numeric(price$completion),sep="/") else ""
-  .gen_catalog_row("openrouter",id,type,x$description,routes,pricing)
+  .gen_catalog_row("openrouter",id,type,x$description,routes,pricing,.gen_openrouter_tags(x,kind))
 }
 
 .gen_catalog_write <- function(rows,service,directory) {
@@ -232,19 +264,48 @@
 
 .gen_model_index_cache <- new.env(parent=emptyenv())
 .gen_model_index <- function(service,directory=NULL) {
-  if (!service %in% c("openrouter","replicate","fal","gemini","qwencloud")) return(list())
+  if (service == "openai" || !grepl("^[a-z0-9][a-z0-9._-]*$", service)) return(list())
   path <- file.path(.genflow_resolve_models_dir(directory),paste0(service,".csv"))
   stat <- file.info(path)
   if (is.na(stat$size)) return(list())
   stamp <- c(as.numeric(stat$mtime),as.numeric(stat$ctime),stat$size)
   cached <- .gen_model_index_cache[[service]]
   if (identical(cached$stamp,stamp) && identical(cached$path,path)) return(cached$index)
-  df <- utils::read.csv(path,stringsAsFactors=FALSE,check.names=FALSE)
+  df <- utils::read.csv(path, stringsAsFactors = FALSE, check.names = FALSE, colClasses = "character")
   index <- new.env(hash=TRUE,parent=emptyenv())
-  if ("routes" %in% names(df)) for(i in seq_len(nrow(df))) {
-    id <- df$model[i]
-    if (nzchar(id) && !is.na(df$routes[i]) && nzchar(df$routes[i]))
-      index[[id]] <- c(index[[id]],jsonlite::fromJSON(df$routes[i],simplifyVector=FALSE))
+  names(df) <- tolower(names(df))
+  ids <- trimws(as.character(df$model %||% df$id))
+  owner <- df$service %||% df$provider
+  if (length(owner)) {
+    owner[is.na(owner) | !nzchar(trimws(owner))] <- service
+    owners <- unique(owner)
+    accepted <- owners[vapply(owners, .genflow_normalize_service_alias, "") == service]
+    ids[!owner %in% accepted] <- NA_character_
+  }
+  for (i in seq_along(ids)) {
+    id <- ids[[i]]
+    if (is.na(id) || !nzchar(id)) next
+    entry <- index[[id]] %||% list(type = as.character(df$type[i]))
+    if (service %in% .gen_routed_services && "routes" %in% names(df) &&
+        !is.na(df$routes[i]) && nzchar(df$routes[i])) {
+      routes <- jsonlite::fromJSON(df$routes[i], simplifyVector = FALSE)
+      entry$routes <- c(entry$routes, routes)
+      if (service == "openrouter" && is.null(entry$canonical_id) && length(routes)) {
+        slug <- routes[[1]]$revision
+        if (.gen_scalar(slug) && nzchar(slug)) entry$canonical_id <- slug
+      }
+    }
+    if (service == "gemini" && .gen_scalar(df$canonical_id[i]) && nzchar(df$canonical_id[i]))
+      entry$canonical_id <- df$canonical_id[i]
+    if (.gen_scalar(df$features[i]) && nzchar(df$features[i]))
+      entry$features <- union(entry$features, strsplit(df$features[i], "|", fixed = TRUE)[[1]])
+    if (service == "hf" && .gen_scalar(df$description[i]) && startsWith(df$description[i], "task="))
+      entry$task <- sub(";.*", "", substring(df$description[i], 6L))
+    if (service == "hf" && .gen_scalar(df$description[i]) && grepl("providers=", df$description[i], fixed = TRUE)) {
+      providers <- sub(";.*", "", sub(".*providers=", "", df$description[i]))
+      entry$native <- "hf-inference" %in% strsplit(providers, "|", fixed = TRUE)[[1L]]
+    }
+    index[[id]] <- entry
   }
   .gen_model_index_cache[[service]] <- list(path=path,stamp=stamp,index=index)
   index
@@ -260,8 +321,8 @@ gen_model_routes <- function(service,model,directory=NULL) {
   if (!.gen_scalar(service) || !.gen_scalar(model) || !nzchar(model)) return(list())
   frozen <- getOption("genflow.model_routes")
   if(identical(frozen$service,service) && identical(frozen$model,model)) return(frozen$routes)
-  routes <- .gen_model_index(service,directory)[[model]]
-  .gen_effective_routes(service,model,routes,directory,service %in% c("fal","replicate"))
+  ctx <- .gen_record_context(.genflow_normalize_service_alias(service), directory)
+  .gen_model_record(ctx, model)$routes
 }
 
 .gen_effective_routes <- function(service,model,routes,directory,has_details) {
@@ -276,6 +337,8 @@ gen_model_routes <- function(service,model,directory=NULL) {
     }
   }
   reviewed <- .gen_reviewed_routes(service,model)
+  if (service == "qwencloud" && length(reviewed) && reviewed[[1L]]$operation == "text.generate" &&
+      (!length(routes) || identical(routes[[1L]]$transport, service))) return(reviewed)
   if (length(reviewed) && identical(reviewed[[1L]]$operation,"video.generate") && !is.null(reviewed[[1L]]$transport)) {
     if (length(routes) && !is.null(routes[[1L]]$revision)) {
       for (i in seq_along(reviewed)) if (is.null(reviewed[[i]]$revision)) reviewed[[i]]$revision <- routes[[1L]]$revision
@@ -320,26 +383,50 @@ gen_model_match <- function(service,model,operation,inputs=character(),complete=
 #' List models with an authoring decision for the current piece
 #' @inheritParams gen_model_match
 #' @return Catalog data frame with model compatibility and reason columns.
+#'   Every service exposes `canonical_id`, `capability_tags`, `pending_tags`
+#'   and `operations`. Provider-declared tags alone do not grant compatibility.
+#'   A missing decision (`compatible = NA`) indicates unverified support.
+#'   `needs_inputs` identifies authoring choices missing a required input.
+#'   The `manual` attribute indicates whether unlisted IDs may be entered.
 #' @export
 gen_model_choices <- function(service,operation,inputs=character(),directory=NULL) {
   if(!.gen_scalar(service)) stop("Select a provider.")
+  service <- .genflow_normalize_service_alias(service)
   df <- gen_models(service,directory)
   if (identical(operation,"model3d.generate")) {
     profiles <- gen_3d_models(service)
     df <- df[FALSE,,drop=FALSE]
     for (p in profiles) df <- rbind(df,data.frame(service=service,model=p$model,type="Model3D",pricing="",description=p$label,source_file=""))
-    choices <- lapply(df$model,function(id) .gen_match_routes(.gen_reviewed_routes(service,id),operation,inputs,FALSE))
-    df$compatible <- vapply(choices,`[[`,logical(1),"compatible")
-    df$reason <- vapply(choices,function(x)x$reason %||% "",character(1))
-    df$needs_inputs <- vapply(choices,function(x)length(x$missing)>0L,logical(1))
-    return(df)
+    return(.gen_qualify_choices(df, operation, inputs, directory, FALSE))
+  }
+  if (service %in% .gen_server_stt) {
+    df <- data.frame(service = service, model = .stt_default_model(service), type = "STT",
+                     pricing = "", description = "", source_file = "")
+  }
+  if (service == "local-native" && operation %in% c("audio.transcribe", "audio.speak")) {
+    # Managed files can be installed or deleted independently of the CSV.
+    native <- gen_native_models(managed_only = TRUE)
+    native <- native[native$modality %in% c("stt", "tts"), , drop = FALSE]
+    empty <- rep("", nrow(native))
+    df <- data.frame(service = rep(service, nrow(native)), model = native$filename,
+                     type = toupper(native$modality), pricing = empty, description = empty,
+                     source_file = empty)
+  }
+  if (service == "elevenlabs") {
+    ids <- .gen_sound_models()
+    df <- data.frame(service = service, model = unlist(ids, use.names = FALSE),
+                     type = rep(c("SFX", "Music"), lengths(ids)), pricing = "", description = "", source_file = "")
   }
   native_sound <- service == "local-native" && operation %in% c("audio.music", "audio.sfx")
   if (native_sound) {
     sound <- .gen_native_sound_catalog()
     sound$source_file <- ""
     df <- rbind(sound, df[!df$model %in% sound$model, , drop = FALSE])
-  } else if (!service %in% c("openrouter","gemini","replicate","fal","qwencloud")) return(df)
+  }
+  if (!service %in% .gen_routed_services) {
+    manual <- !service %in% c("local-native", "assemblyai", "cloudflare", "voicegain", "elevenlabs", "comfyui")
+    return(.gen_qualify_choices(df, operation, inputs, directory, manual))
+  }
   if (service == "qwencloud") {
     for (entry in .qwencloud_catalog_entries()) {
       if (!entry$model %in% df$model) {
@@ -357,20 +444,23 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
   }
   if(operation=="text.generate" && service=="gemini") known <- c(known,.GEMINI_TEXT_DEFAULT_MODEL)
   if(operation=="audio.transcribe" && service=="replicate") known <- c(known,"openai/whisper")
+  file_stt <- operation=="audio.transcribe" && service %in% names(.stt_file_models)
+  if (file_stt) known <- if (!any(df$type %in% "STT")) .stt_file_models[[service]]
   if(operation=="video.generate" && service=="replicate") known <- c(known,"google/veo-3.1","google/veo-3.1-fast")
   for(id in setdiff(unlist(known),df$model)) df <- rbind(df,data.frame(service=service, model=id,
-    type="Unknown",pricing="",description="",source_file=""))
-  df <- df[!duplicated(df$model),,drop=FALSE]
-  index <- .gen_model_index(service,directory)
-  schema_dir <- file.path(.genflow_resolve_models_dir(directory),"schemas")
-  has_details <- service %in% c("fal","replicate") && dir.exists(schema_dir) && any(startsWith(list.files(schema_dir),paste0(service,"-")))
-  df$compatible <- rep(NA,nrow(df)); df$reason <- rep("",nrow(df)); df$needs_inputs <- rep(FALSE,nrow(df))
-  for(i in seq_len(nrow(df))) {
-    id <- df$model[i]
-    routes <- .gen_effective_routes(service,id,index[[id]],directory,has_details)
-    decision <- .gen_match_routes(routes,operation,inputs,FALSE)
-    df$compatible[i] <- decision$compatible; df$reason[i] <- decision$reason %||% ""
-    df$needs_inputs[i] <- length(decision$missing)>0L
-  }
+    type=if (file_stt) "STT" else "Unknown",pricing="",description="",source_file=""))
+  if (file_stt) df <- df[order(df$type != "STT"),,drop=FALSE]
+  .gen_qualify_choices(df, operation, inputs, directory, FALSE)
+}
+
+.gen_qualify_choices <- function(df, operation, inputs, directory, manual) {
+  df <- df[!duplicated(df$model), , drop = FALSE]
+  records <- .gen_model_records(df, directory)
+  df <- .gen_model_tags(df, records, choices = TRUE)
+  decisions <- lapply(records, .gen_choice_decision, operation = operation, inputs = inputs)
+  df$compatible <- vapply(decisions, `[[`, logical(1), "compatible")
+  df$reason <- vapply(decisions, function(d) d$reason %||% "", character(1))
+  df$needs_inputs <- vapply(decisions, function(d) length(d$missing) > 0L, logical(1))
+  attr(df, "manual") <- manual
   df
 }

@@ -17,6 +17,11 @@ gen_model_choices(service, operation, inputs = character(), directory = NULL)
 }
 \value{
 Catalog data frame with model compatibility and reason columns.
+Every service exposes \code{canonical_id}, \code{capability_tags}, \code{pending_tags}
+and \code{operations}. Provider-declared tags alone do not grant compatibility.
+A missing decision (\code{compatible = NA}) indicates unverified support.
+\code{needs_inputs} identifies authoring choices missing a required input.
+The \code{manual} attribute indicates whether unlisted IDs may be entered.
 }
 \description{
 List models with an authoring decision for the current piece

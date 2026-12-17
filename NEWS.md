@@ -1,3 +1,33 @@
+# genflow 0.0.55
+
+- Translate provider tasks, methods, modalities and OpenAPI schemas into
+  capability tags during discovery. Keep declared features separate from
+  executable operations, including decision models, media and Hub tasks.
+- Preserve evidence from each endpoint when a provider lists the same ID
+  multiple times. Read older catalogs without requiring network access.
+
+# genflow 0.0.54
+
+- Share model records, capability tags and pending capabilities across built-in,
+  local and custom services. Preserve request IDs and combine multiple endpoints.
+- Read declared modalities and model features during catalog updates. Tag
+  managed native models and server defaults even without a catalog refresh.
+- Expose the same decisions to model choices, model inspection and legacy
+  vision filters. Preserve the default six columns of `gen_models()`.
+
+# genflow 0.0.53
+
+- Resolve OpenAI model and snapshot IDs to tagged capabilities. Existing
+  catalogs gain image-input, transcription and synthesis decisions offline.
+- Select Responses for Responses-only models and omit unsupported sampling
+  controls for GPT-6, including GPT-6.2 Sol and Astra.
+
+# genflow 0.0.52
+
+- Add Gemini and OpenRouter file transcription to `gen_stt()`, model discovery,
+  capability checks, call validation and cache signatures. Keep streaming and
+  batch-only endpoints out of synchronous file choices.
+
 # genflow 0.0.44
 
 - Expose 3D reconstruction to the shared Studio model selector and agent library, with model-specific resolution and rigging controls.

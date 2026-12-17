@@ -4,7 +4,7 @@
 \alias{gen_capabilities}
 \title{Inspect implemented provider capabilities without performing inference}
 \usage{
-gen_capabilities(service, model = NULL, reasoning = NULL)
+gen_capabilities(service, model = NULL, reasoning = NULL, directory = NULL)
 }
 \arguments{
 \item{service}{Provider identifier or alias.}
@@ -12,6 +12,8 @@ gen_capabilities(service, model = NULL, reasoning = NULL)
 \item{model}{Optional model identifier for known parameter restrictions.}
 
 \item{reasoning}{Optional reasoning effort, for endpoint-specific support.}
+
+\item{directory}{Optional directory of local catalog CSV files.}
 }
 \value{
 A list with supported modalities, adapter features, sampling support,
@@ -20,5 +22,12 @@ and model qualification status. No credentials are returned.
 \description{
 Describes adapter support, not a guarantee that an arbitrary catalog model
 accepts every feature. Model-specific restrictions are applied when known;
-otherwise \code{model_support} is \code{"unverified"}.
+otherwise \code{model_support} is \code{"unverified"}. For any model,
+\code{model_record} contains the requested and canonical IDs, functional \code{tags},
+\code{tag_sources}, unconfirmed \code{pending} tags, qualified \code{operations} and routes.
+Tags describe the model even if its operation has no Genflow transport.
+For example, \code{decision} means structured choices, separate from \code{reasoning}.
+Reviewed OpenAI models also describe endpoint and sampling policy.
+A \code{vision} tag means image input for text generation. Image editing has
+its own tag. Adapter features describe controls available to the caller.
 }

@@ -18,7 +18,8 @@ gen_show_models(
 
 \item{provider}{Optional provider filter (e.g., "openrouter", "openai").}
 
-\item{type}{Optional type filter (e.g., "chat", "vision", "image").}
+\item{type}{Optional type or capability filter, such as \code{"chat"}, \code{"vision"},
+\code{"decision"}, \code{"video.generate"} or \code{"audio.transcribe"}. Multiple filters match any of them.}
 
 \item{directory}{Directory where CSVs are stored. Defaults to working dir.}
 

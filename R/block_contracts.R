@@ -244,6 +244,8 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
   block <- contract$id; schema <- contract$arguments
   if (.gen_scalar(args$service)) {
     if (!identical(block,"gen_stt")) args$service <- .genflow_normalize_service_alias(args$service)
+    else if (tolower(trimws(args$service)) %in% c("gemini", "openrouter"))
+      args$service <- .stt_normalize_service(args$service)
   }
   for (key in setdiff(names(schema$properties),bound)) {
     mapping <- schema$properties[[key]][["x-default-by"]]
@@ -319,13 +321,23 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
     keys <- intersect(names(schema$properties),c("add_img","source_video","reference_clip","reference_sound","context_video","context_audio","pdf",if(block=="gen_tts") c("instructions","reference_audio"),if(block=="gen_music") "lyrics",if(block=="gen_stt") "audio",if(block=="gen_video") c("audio","image")))
     roles <- union(if(bindings_known) intersect(bound,keys),keys[vapply(args[keys],length,integer(1))>0])
     routes <- gen_model_routes(args$service,args$model)
-    strict <- block=="gen_video" || (length(routes) && args$service %in% c("fal","replicate") && block %in% c("gen_img","gen_tts","gen_stt")) || any(roles %in% c("context_video","context_audio","pdf")) ||
+    strict <- (block=="gen_stt" && args$service %in% c("gemini","openrouter")) ||
+      block=="gen_video" || (length(routes) && args$service %in% c("fal","replicate") && block %in% c("gen_img","gen_tts","gen_stt")) || any(roles %in% c("context_video","context_audio","pdf")) ||
       (args$service %in% c("openrouter","gemini","qwencloud") && (block %in% c("gen_music","gen_img","gen_tts") || length(routes) && block=="gen_txt"))
+    if (args$service == "openai" && block %in% c("gen_txt", "gen_img", "gen_stt", "gen_tts")) {
+      record <- .openai_record(args$model)
+      if (!is.null(record) && !contract$studio$id %in% record$tags)
+        add("model", gen_error_message("unsupported_model_inputs"), "unsupported_model_inputs")
+    }
     if (args$service == "local-native" && block %in% c("gen_sfx", "gen_music")) strict <- TRUE
     if(strict) {
       match <- gen_model_match(args$service,args$model,contract$studio$id,roles,complete=bindings_known)
       if(!match$compatible) add("model",match$reason,"unsupported_model_inputs")
     }
+  }
+  if (block=="gen_stt" && usable("service") && args$service %in% c("gemini","openrouter") &&
+      usable("prompt") && .gen_scalar(args$prompt) && nzchar(args$prompt)) {
+    add("prompt", "Este serviço de transcrição não aceita instruções de texto.")
   }
   if (identical(block,"gen_tts")) .gen_tts_rules(args,usable,add,check_capabilities,if (bindings_known) bound else character())
   if (block %in% c("gen_sfx","gen_music")) .gen_sound_rules(sub("^gen_","",block),args,usable,add,check_capabilities,if (bindings_known) bound else character())

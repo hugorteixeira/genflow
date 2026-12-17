@@ -71,6 +71,13 @@
     }
   }
   if (block == "gen_txt") {
+    if (service == "openai" && !"model" %in% bound && .gen_scalar(args$model)) {
+      record <- .openai_record(args$model)
+      if (length(record$effort))
+        put("reasoning", list(enum = c(list(NULL), as.list(record$effort))), "openai_effort_invalid")
+      if (!.genflow_openai_sampling(args$model, args$reasoning))
+        put("temp", list(), "openai_temperature_unsupported", disabled = TRUE, unsupported = TRUE)
+    }
     if (service != "openai") fixed("max_output_tokens", list(NULL), "invalid_combination", "only_openai_tokens")
     if (!service %in% c("ollama", "llamacpp")) fixed("base_url", list(NULL), "invalid_combination", "only_local_base_url")
   }

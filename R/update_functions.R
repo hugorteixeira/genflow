@@ -3,7 +3,6 @@
 #' Connects to the OpenAI API, retrieves the list of models and saves a
 #' normalized CSV file named `openai.csv` in the provided directory.
 #'
-#' - Installs and loads required packages on-demand.
 #' - Validates environment variable `OPENAI_API_KEY`.
 #'
 #' @param directory Character path where the CSV will be saved. If NULL, uses current working dir.
@@ -59,68 +58,9 @@
   # --- 7. Format Data ---
   if (verbose) message("Processing ", nrow(models_list), " OpenAI models...")
 
-  output_df <- purrr::map_df(seq_len(nrow(models_list)), function(i) {
-    model_info <- models_list[i, ]
-    model_id_safe <- model_info$id %||% paste0("UNKNOWN_ID_", i)
-
-    model_type <- dplyr::case_when(
-      grepl("^gpt-4.*vision", model_id_safe, ignore.case = TRUE) ~ "Vision",
-      grepl("^gpt-4o", model_id_safe, ignore.case = TRUE) ~ "Vision",
-      grepl("image", model_id_safe, ignore.case = TRUE) ~ "Image",
-      grepl("^gpt-", model_id_safe, ignore.case = TRUE) ~ "Chat",
-      grepl("^o[1-10]", model_id_safe, ignore.case = TRUE) ~ "Chat",
-      grepl("^text-davinci-", model_id_safe, ignore.case = TRUE) ~ "Completion",
-      grepl("^text-curie-", model_id_safe, ignore.case = TRUE) ~ "Completion",
-      grepl("^text-babbage-", model_id_safe, ignore.case = TRUE) ~ "Completion",
-      grepl("^text-ada-", model_id_safe, ignore.case = TRUE) ~ "Completion",
-      grepl("^dall-e-", model_id_safe, ignore.case = TRUE) ~ "Image",
-      grepl("^tts-", model_id_safe, ignore.case = TRUE) ~ "Audio",
-      grepl("^whisper-", model_id_safe, ignore.case = TRUE) ~ "Audio",
-      grepl("^text-embedding-", model_id_safe, ignore.case = TRUE) ~ "Embedding",
-      grepl("^text-similarity-", model_id_safe, ignore.case = TRUE) ~ "Embedding",
-      grepl("^text-search-", model_id_safe, ignore.case = TRUE) ~ "Embedding",
-      grepl("^code-", model_id_safe, ignore.case = TRUE) ~ "Code",
-      TRUE ~ "Unknown"
-    )
-
-    prc_value_unquoted <- ""
-    description_unquoted <- ""
-
-    tibble::tibble(
-      service = "openai",
-      model = model_id_safe,
-      type = model_type,
-      pricing = prc_value_unquoted,
-      description = description_unquoted
-    )
-  })
-
-  # --- 8. Post-processing: Add quotes for CSV ---
-  if (nrow(output_df) > 0) {
-    output_df <- output_df %>%
-      dplyr::mutate(
-        pricing = sprintf('"%s"', pricing),
-        description = sprintf('"%s"', description)
-      )
-  }
-
-  # --- 9. Create Directory ---
-  if (!dir.exists(directory)) {
-    if (verbose) message("Creating directory: ", directory)
-    dir.create(directory, recursive = TRUE, showWarnings = FALSE)
-    if (!dir.exists(directory)) stop("Failed to create directory: ", directory)
-  }
-
-  # --- 10. Save CSV ---
-  file_path <- file.path(directory, "openai.csv")
-  if (verbose) message("\nSaving ", nrow(output_df), " OpenAI models to: ", file_path)
-  tryCatch({
-    write.table(output_df, file = file_path, sep = ",", quote = FALSE,
-                row.names = FALSE, col.names = TRUE, na = "", fileEncoding = "UTF-8")
-  }, error = function(e) stop("Error saving CSV '", file_path, "' with write.table: ", conditionMessage(e)))
-
-  if (verbose) message("File 'openai.csv' updated successfully.")
-  invisible(output_df)
+  ids <- unique(trimws(as.character(models_list$id)))
+  if (!length(ids) || anyNA(ids) || any(!nzchar(ids))) stop("Invalid OpenAI model id.")
+  .gen_catalog_write(lapply(ids, .openai_catalog_row), "openai", directory)
 }
 #' Update Anthropic models list (internal)
 #'
@@ -197,13 +137,12 @@
     model_info <- models_list[i, ]
     model_id_safe <- model_info$id %||% model_info$model %||% model_info$name %||% paste0("UNKNOWN_ID_", i)
     display_name <- as.character(model_info$display_name %||% model_info$name %||% "")
-    model_text <- tolower(paste(model_id_safe, display_name))
-    model_type <- if (grepl("vision|image|multimodal", model_text, perl = TRUE)) "Vision" else "Chat"
-
+    features <- .gen_discovered_features(model_info, "anthropic")
     tibble::tibble(
       service = "anthropic",
       model = model_id_safe,
-      type = model_type,
+      type = "Chat",
+      features = paste(features, collapse = "|"),
       pricing = "",
       description = gsub('"', "'", display_name, fixed = TRUE)
     )
@@ -349,7 +288,7 @@
 
       parsed_try <- tryCatch({
         raw_content <- httr::content(response_try, "raw")
-        jsonlite::fromJSON(rawToChar(raw_content), simplifyVector = TRUE)
+        jsonlite::fromJSON(rawToChar(raw_content), simplifyVector = FALSE)
       }, error = function(e) NULL)
       if (is.null(parsed_try) || !is.list(parsed_try)) {
         next
@@ -369,56 +308,38 @@
 
   if (verbose) message("Processing JSON response from ", api_url_used, " ...")
 
-  models_list <- NULL
-  if (!is.null(parsed_content) && is.list(parsed_content) && "data" %in% names(parsed_content)) {
-    if (is.data.frame(parsed_content$data)) {
-      models_list <- parsed_content$data
-    } else if (is.list(parsed_content$data)) {
-      models_list <- tryCatch({
-        list_data <- purrr::map(parsed_content$data, ~ as.list(.x))
-        dplyr::bind_rows(!!!list_data)
-      }, error = function(e) {
-        warning("Field 'data' is a list but failed conversion to data frame: ", e$message)
-        return(NULL)
-      })
-      if (is.null(models_list)) stop("Could not process the 'data' list from the ", provider_name, " API response.")
-    }
-  }
+  # Endpoints can return an array or a data/models envelope. Keep each
+  # object intact so nested and variable-length modality lists stay aligned.
+  models_list <- parsed_content[["data"]] %||% parsed_content[["models"]]
+  if (is.null(models_list) && is.null(names(parsed_content))) models_list <- parsed_content
+  if (!is.list(models_list) || !length(models_list))
+    stop("No usable model list from ", provider_name, ".", call. = FALSE)
+  if (verbose) message("Processing ", length(models_list), " ", provider_name, " models...")
 
-  if (is.null(models_list) || nrow(models_list) == 0) {
-    if (verbose) print(utils::str(parsed_content))
-    stop("Field 'data' not found, empty, or not processable in ", provider_name, " API response.")
-  }
-
-  if (verbose) message("Processing ", nrow(models_list), " ", provider_name, " models...")
-
-  output_df <- purrr::map_df(seq_len(nrow(models_list)), function(i) {
-    model_info <- models_list[i, , drop = FALSE]
-    model_id_safe <- model_info$id %||% model_info$model %||% model_info$name %||% paste0("UNKNOWN_ID_", i)
-    model_text <- tolower(model_id_safe)
+  output_df <- purrr::map_df(models_list, function(model_info) {
+    if (!is.list(model_info)) stop("Invalid model entry.", call. = FALSE)
+    model_id_safe <- model_info$id %||% model_info$model %||% model_info$name
+    if (!.gen_scalar(model_id_safe) || !nzchar(trimws(model_id_safe)))
+      stop("Missing model identifier.", call. = FALSE)
+    features <- .gen_discovered_features(model_info, provider_id)
     model_type <- dplyr::case_when(
-      grepl("vision|vl|llava|minicpm|moondream|qwen2\\.5-vl|gemma3", model_text, perl = TRUE) ~ "Vision",
-      grepl("whisper|audio|tts|speech", model_text) ~ "Audio",
-      grepl("embed|embedding", model_text) ~ "Embedding",
+      "embedding" %in% features ~ "Embedding",
+      "nonchat" %in% features ~ "Unknown",
+      "text.generate" %in% features ~ "Chat",
+      grepl("embed", model_id_safe, ignore.case = TRUE) ~ "Embedding",
+      grepl("whisper|audio|tts|speech", model_id_safe, ignore.case = TRUE) ~ "Audio",
       TRUE ~ "Chat"
     )
 
     tibble::tibble(
       service = provider_id,
       model = model_id_safe,
-      type = model_type,
+      features = paste(features, collapse = "|"),
+      type = .gen_catalog_type(model_type, features),
       pricing = "",
       description = ""
     )
   })
-
-  if (nrow(output_df) > 0) {
-    output_df <- output_df %>%
-      dplyr::mutate(
-        pricing = sprintf('"%s"', pricing),
-        description = sprintf('"%s"', description)
-      )
-  }
 
   if (!dir.exists(directory)) {
     if (verbose) message("Creating directory: ", directory)
@@ -429,9 +350,7 @@
   file_path <- file.path(directory, paste0(provider_id, ".csv"))
   if (verbose) message("\nSaving ", nrow(output_df), " ", provider_name, " models to: ", file_path)
   tryCatch({
-    write.table(output_df, file = file_path, sep = ",", quote = FALSE,
-      row.names = FALSE, col.names = TRUE, na = "", fileEncoding = "UTF-8"
-    )
+    utils::write.csv(output_df, file_path, row.names = FALSE, na = "", fileEncoding = "UTF-8")
   }, error = function(e) stop("Error saving CSV '", file_path, "' with write.table: ", conditionMessage(e)))
 
   if (verbose) message("File '", provider_id, ".csv' updated successfully.")
@@ -648,8 +567,26 @@
     routes <- .gen_reviewed_routes("gemini",model_id)
     if(!length(routes) && .gen_scalar(model_info$baseModelId)) routes <- .gen_reviewed_routes("gemini",sub("^models/","",model_info$baseModelId))
     if(length(routes)) for(i in seq_along(routes)) routes[[i]]$revision <- model_info$version
-    type <- if (length(routes)) switch(routes[[1]]$output,image="Image",video="Video",audio=if(routes[[1]]$operation=="audio.speak") "TTS" else "Music",text="Chat") else if(model_type=="Embedding") "Embedding" else "Unknown"
-    .gen_catalog_row("gemini",model_id,type,model_info$description %||% model_info$displayName,routes)
+    # Live uses a bidirectional stream. Only the file API accepts generateContent.
+    if (grepl("(^|-)transcribe(-|$)",model_id) ||
+        (length(routes) && identical(routes[[1]]$operation,"audio.transcribe"))) {
+      available <- "generateContent" %in% methods && !grepl("(^|-)live(-|$)",model_id)
+      routes <- list(.gen_stt_route("gemini", "https://generativelanguage.googleapis.com/v1beta/models",
+        model_info$version, available))
+      type <- if (available) "STT" else "Unknown"
+    } else {
+      type <- if (length(routes)) switch(routes[[1]]$output,image="Image",video="Video",audio=if(routes[[1]]$operation=="audio.speak") "TTS" else "Music",text="Chat") else if(model_type=="Embedding") "Embedding" else "Unknown"
+    }
+    if (isTRUE(model_info$thinking)) {
+      for (i in seq_along(routes)) if (routes[[i]]$operation == "text.generate")
+        routes[[i]]$limits$features <- list("reasoning")
+    }
+    features <- .gen_gemini_tags(model_info)
+    row <- .gen_catalog_row("gemini",model_id,.gen_catalog_type(type, features),
+                            model_info$description %||% model_info$displayName,routes,features=features)
+    base <- model_info$baseModelId
+    row$canonical_id <- if (.gen_scalar(base) && nzchar(base)) sub("^models/", "", base) else model_id
+    row
   })
   rows <- Filter(Negate(is.null), rows)
   if (!length(rows)) {
@@ -692,8 +629,10 @@
     "image-to-image",
     "automatic-speech-recognition",
     "audio-text-to-text",
-    "text-to-speech",
-    "text-to-audio"
+    "text-to-speech", "text-to-audio", "audio-to-audio", "text-to-video", "image-to-video",
+    "video-to-video", "image-to-3d", "text-to-3d", "feature-extraction", "sentence-similarity",
+    "text-classification", "image-classification", "audio-classification", "zero-shot-classification",
+    "object-detection", "image-segmentation", "translation", "summarization", "question-answering"
   )
 }
 
@@ -843,7 +782,7 @@
     "image-text-to-text", "visual-question-answering", "image-to-text",
     "document-question-answering"
   )) {
-    return("Vision")
+    return("Chat")
   }
   if (task %in% c("text-to-image", "image-to-image")) {
     return("Image")
@@ -936,19 +875,12 @@
       return(NULL)
     }
     pipeline_tag <- model_info$pipeline_tag %||% model_info$pipelineTag %||% ""
-    if (identical(service, "hf") && isTRUE(require_live_provider)) {
-      # The global router handles chat. Non-chat requests in this adapter use
-      # hf-inference specifically; another provider's listing is not executable.
-      chat <- pipeline_tag %in% c("text-generation", "image-text-to-text", "conversational")
-      native_task <- pipeline_tag %in% c("text-to-image", "automatic-speech-recognition") &&
-        "hf-inference" %in% live_providers
-      if (!chat && !native_task) return(NULL)
-    }
-
+    # Keep live tasks even when the current adapter has no transport.
+    # Route qualification checks the provider mapping at selection time.
     tibble::tibble(
       service = service,
       model = model_id,
-      type = .hf_pipeline_type(pipeline_tag),
+      type = .gen_catalog_type(.hf_pipeline_type(pipeline_tag), .gen_task_tags(pipeline_tag)),
       pricing = "",
       description = .hf_model_description(
         model_info,
@@ -962,7 +894,7 @@
   }
 
   output <- dplyr::bind_rows(rows)
-  output <- output[!duplicated(tolower(output$model)), , drop = FALSE]
+  output <- output[!duplicated(output$model), , drop = FALSE]
   output <- output[order(tolower(output$type), tolower(output$model)), , drop = FALSE]
   rownames(output) <- NULL
   output
@@ -1294,7 +1226,8 @@
 .update_models_ollama <- function(directory = NULL,
                                   verbose = TRUE,
                                   base_url = NULL,
-                                  fetch_tags = .fetch_ollama_tags) {
+                                  fetch_tags = .fetch_ollama_tags,
+                                  fetch_features = if (identical(fetch_tags, .fetch_ollama_tags)) .fetch_ollama_features) {
   base_url <- .ollama_base_url(base_url = base_url)
   api_url <- paste0(base_url, "/api/tags")
 
@@ -1307,14 +1240,8 @@
     models <- data.frame(name = character(), stringsAsFactors = FALSE)
   }
 
-  infer_type <- function(model_name, details_family = NULL) {
-    text <- tolower(paste(model_name %||% "", details_family %||% "", collapse = " "))
-    if (grepl("vision|llava|bakllava|minicpm|moondream|vl|qwen2\\.5-vl|gemma3", text, perl = TRUE)) {
-      return("Vision")
-    }
-    "Chat"
-  }
-
+  # Bound optional per-model metadata work even for a large local installation.
+  until <- proc.time()[["elapsed"]] + 15
   if (nrow(models) == 0) {
     output_df <- tibble::tibble(
       service = character(),
@@ -1327,7 +1254,11 @@
     output_df <- purrr::map_df(seq_len(nrow(models)), function(i) {
       model_info <- models[i, , drop = FALSE]
       model_name <- as.character(model_info$name %||% model_info$model %||% paste0("unknown_", i))
-      details <- if ("details" %in% names(model_info)) model_info$details[[1]] else NULL
+      details <- model_info$details
+      if (is.list(details) && !is.data.frame(details)) details <- details[[1]]
+      features <- .gen_discovered_features(model_info, "ollama")
+      if (!length(features) && is.function(fetch_features) && proc.time()[["elapsed"]] < until)
+        features <- tryCatch(fetch_features(base_url, model_name), error = function(e) character())
 
       family <- ""
       parameter_size <- ""
@@ -1348,7 +1279,8 @@
       tibble::tibble(
         service = "ollama",
         model = model_name,
-        type = infer_type(model_name, family),
+        type = if ("embedding" %in% features && !"text.generate" %in% features) "Embedding" else if ("nonchat" %in% features) "Unknown" else "Chat",
+        features = paste(features, collapse = "|"),
         pricing = sprintf('"%s"', ""),
         description = sprintf('"%s"', gsub('"', "'", desc, fixed = TRUE))
       )
@@ -1443,14 +1375,6 @@
     models <- data.frame(id = character(), stringsAsFactors = FALSE)
   }
 
-  infer_type <- function(model_name) {
-    text <- tolower(model_name %||% "")
-    if (grepl("vision|vl|llava|minicpm|moondream|qwen2\\.5-vl|gemma3", text, perl = TRUE)) {
-      return("Vision")
-    }
-    "Chat"
-  }
-
   extract_rows <- function(models_obj) {
     if (is.data.frame(models_obj)) {
       if (nrow(models_obj) == 0) return(list())
@@ -1487,6 +1411,7 @@
         model_name <- paste0("unknown_", i)
       }
 
+      features <- .gen_discovered_features(model_info, "llamacpp")
       owner <- as.character(model_info$owned_by %||% model_info$owner %||% "")
       created <- model_info$created %||% NA
       created_txt <- ""
@@ -1503,7 +1428,8 @@
       tibble::tibble(
         service = "llamacpp",
         model = model_name,
-        type = infer_type(model_name),
+        type = if ("embedding" %in% features) "Embedding" else if ("nonchat" %in% features) "Unknown" else "Chat",
+        features = paste(features, collapse = "|"),
         pricing = sprintf('"%s"', ""),
         description = sprintf('"%s"', gsub('"', "'", desc, fixed = TRUE))
       )
@@ -2083,10 +2009,10 @@ gen_update_models <- function(provider = NULL, directory = NULL, verbose = TRUE,
     text = c("chat", "completion"),
     chat = c("chat"),
     completion = c("completion"),
-    image = c("image"),
+    image = c("image", "image.generate", "image.edit", "image.output", "image.upscale"),
     vision = c("vision"),
-    audio = c("audio"),
-    video = c("video"),
+    audio = c("audio", "audio.speak", "audio.transcribe", "audio.output", "audio.edit", "audio.music", "audio.sfx"),
+    video = c("video", "video.generate", "video.edit", "video.output", "video.upscale", "video.extend"),
     embedding = c("embedding"),
     embeddings = c("embedding"),
     embed = c("embedding"),
@@ -2146,7 +2072,8 @@ gen_update_models <- function(provider = NULL, directory = NULL, verbose = TRUE,
 #'
 #' @param term Optional search term to match in model id or description.
 #' @param provider Optional provider filter (e.g., "openrouter", "openai").
-#' @param type Optional type filter (e.g., "chat", "vision", "image").
+#' @param type Optional type or capability filter, such as `"chat"`, `"vision"`,
+#'   `"decision"`, `"video.generate"` or `"audio.transcribe"`. Multiple filters match any of them.
 #' @param directory Directory where CSVs are stored. Defaults to working dir.
 #' @param verbose Logical flag for progress messages.
 #' @param max_desc Integer max description length for display.
@@ -2172,7 +2099,15 @@ gen_show_models <- function(term = NULL, provider = NULL, type = NULL, directory
    # Filter by type
    type_norm <- .normalize_type_inputs(type)
    if (!is.null(type_norm)) {
-     df <- dplyr::filter(df, tolower(type) %in% type_norm)
+     keep <- tolower(df$type) %in% setdiff(type_norm, "vision")
+     tags <- setdiff(type_norm, c("chat", "completion", "image", "video", "audio",
+                                 "code", "unknown", "tts", "stt", "music", "sfx", "model3d"))
+     if (length(tags)) {
+       rows <- data.frame(service = df$provider, model = df$model, type = df$type)
+       records <- .gen_model_records(rows, directory)
+       keep <- keep | vapply(records, function(r) any(tags %in% r$tags), logical(1))
+     }
+     df <- df[keep, , drop = FALSE]
    }
 
    # Filter by term across columns (case-insensitive, literal; avoid grepl warning)

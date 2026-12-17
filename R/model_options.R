@@ -54,6 +54,12 @@
     if (isTRUE(check_capabilities) && .gen_scalar(args$service)) {
       transport <- .gen_model_options_transport(contract$id, args$service)
       unsupported <- if (transport == "none") names(options) else if (transport == "voxcpm2") setdiff(names(options), "cfg") else character()
+      if (contract$id == "gen_txt" && args$service == "openai" && .gen_scalar(args$model) &&
+          !.genflow_openai_sampling(args$model, args$reasoning)) {
+        unsupported <- union(unsupported, intersect(names(options), c("top_p", "logprobs", "top_logprobs")))
+        if ("message.output_text.logprobs" %in% unlist(options$include))
+          unsupported <- union(unsupported, "include")
+      }
       for (key in unsupported) add("model_options_unsupported", .gen_pointer("/args/model_options", key))
       if (transport == "voxcpm2" && "cfg" %in% names(options)) errors <- c(errors,
         .gen_schema_errors(options$cfg, list(type = "number", minimum = 0), "/args/model_options/cfg"))

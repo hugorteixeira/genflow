@@ -4539,12 +4539,18 @@ server <- function(input, output, session) {
         }
       }, character(1), USE.NAMES = FALSE)
     }
+    records <- .gen_model_records(catalog, models_state$directory)
+    capabilities <- vapply(records, function(r) {
+      pending <- if (length(r$pending)) paste0(r$pending, "?")
+      paste(c(r$tags, pending), collapse = ", ")
+    }, character(1))
     display <- data.frame(
       Favorite = star_html,
       FavoriteRank = as.integer(is_fav),
       Provider = htmltools::htmlEscape(.model_label(row_service)),
       Model = htmltools::htmlEscape(row_model),
       Type = htmltools::htmlEscape(row_type),
+      Capabilities = format_scroll_cell(capabilities),
       Pricing = format_scroll_cell(pricing_raw),
       Description = format_scroll_cell(description_raw),
       stringsAsFactors = FALSE

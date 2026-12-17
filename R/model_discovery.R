@@ -1,9 +1,13 @@
 # Only these REST endpoints are used for discovery. Pagination tokens are
 # opaque; never pass an authenticated request to a server-selected host.
+.gen_openrouter_catalog_url <- function(kind) {
+  path <- if (kind %in% c("speech","transcription")) paste0("models?output_modalities=",kind) else kind
+  paste0("https://openrouter.ai/api/v1/",path)
+}
+
 .update_models_openrouter <- function(directory=NULL,verbose=TRUE) {
-  groups <- lapply(c("models","images/models","videos/models","speech"),function(kind) {
-    path <- if(kind=="speech") "models?output_modalities=speech" else kind
-    url <- paste0("https://openrouter.ai/api/v1/",path)
+  groups <- lapply(c("models","images/models","videos/models","speech","transcription"),function(kind) {
+    url <- .gen_openrouter_catalog_url(kind)
     rows <- list(); seen <- character()
     repeat {
       page <- .gen_catalog_get(url,"openrouter")
@@ -35,7 +39,8 @@
       type <- unname(.gen_fal_category[category])
       routes <- if(length(x$openapi)) tryCatch(.gen_fal_routes(x),error=function(e) list()) else .gen_reviewed_routes("fal",x$endpoint_id)
       if (!length(routes)) routes <- list(.gen_route(category,character(),if(is.na(type)) "unknown" else tolower(type),source=x$endpoint_id))
-      .gen_catalog_row("fal",x$endpoint_id,if(is.na(type)) "Unknown" else type,x$metadata$description,routes)
+      .gen_catalog_row("fal",x$endpoint_id,if(is.na(type)) "Unknown" else type,x$metadata$description,routes,
+                       features = .gen_task_tags(category))
     }))
     cursor <- page$next_cursor
     if (is.null(cursor) || !nzchar(cursor)) break
@@ -47,7 +52,22 @@
 
 # A URI alone has no media type. A declared MIME or a published example
 # identifies the output; the input schema independently qualifies the adapter.
-.gen_schema_media <- function(service,id,input,output,category=NULL,revision=NULL,example=NULL) {
+.gen_schema_media <- function(service,id,input,output,category=NULL,revision=NULL,example=NULL,schemas=NULL) {
+  routes <- .gen_schema_routes(service,id,input,output,category,revision,example)
+  # A detail refresh and a full refresh must carry the same evidence.
+  # Local references are resolved only for inspection, never fetched or
+  # used to authorize a transport with a different wire shape.
+  resolve <- function(x) {
+    ref <- x[["$ref"]]
+    if (.gen_scalar(ref) && startsWith(ref, "#/components/schemas/"))
+      return(schemas[[sub("^#/components/schemas/", "", ref)]] %||% x)
+    x
+  }
+  routes[[1]]$catalog_tags <- as.list(.gen_schema_tags(resolve(input), resolve(output), example, category))
+  routes
+}
+
+.gen_schema_routes <- function(service,id,input,output,category,revision,example) {
   props <- input$properties
   required <- unlist(input$required)
   reviewed <- .gen_reviewed_routes(service,id)
@@ -129,7 +149,7 @@
     rows <- c(rows,lapply(page$results,function(x) {
       id <- paste(x$owner,x$name,sep="/"); version <- x$latest_version
       schema <- version$openapi_schema$components$schemas
-      routes <- .gen_schema_media("replicate",id,schema$Input,schema$Output,revision=version$id,example=x$default_example$output)
+      routes <- .gen_schema_media("replicate",id,schema$Input,schema$Output,revision=version$id,example=x$default_example$output,schemas=schema)
       type <- switch(routes[[1]]$operation,audio.speak="TTS",audio.transcribe="STT",
         switch(routes[[1]]$output,video="Video",image="Image",audio="Audio","Unknown"))
       .gen_catalog_row("replicate",id,type,x$description,routes)
@@ -181,7 +201,7 @@ gen_refresh_model_schema <- function(service,model,directory=NULL) {
     x <- .gen_catalog_get(paste0("https://api.replicate.com/v1/models/",model),"replicate")
     v <- x$latest_version; schemas <- v$openapi_schema$components$schemas
     if (is.null(schemas$Input) || is.null(schemas$Output)) stop("Missing Replicate version schema.")
-    .gen_schema_media(service,model,schemas$Input,schemas$Output,revision=v$id,example=x$default_example$output)
+    .gen_schema_media(service,model,schemas$Input,schemas$Output,revision=v$id,example=x$default_example$output,schemas=schemas)
   },stop("Detailed OpenAPI lookup is available for fal and Replicate."))
   path <- .gen_route_file(service,model,directory)
   dir.create(dirname(path),recursive=TRUE,showWarnings=FALSE)

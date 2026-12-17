@@ -58,12 +58,15 @@ require ffmpeg and \code{convert = TRUE}; only the audio track is transcribed.}
 
 \item{...}{Must be empty. Unknown or removed STT arguments fail explicitly.}
 
-\item{service}{Provider identifier (e.g., "openai", "groq", "assemblyai",
-"cloudflare", "voicegain", "hf", "replicate", \code{"local-native"}, or
+\item{service}{Provider identifier (e.g., "openai", "gemini", "openrouter",
+"groq", "assemblyai", "cloudflare", "voicegain", "hf", "replicate", \code{"local-native"}, or
 \code{"local-openai"}).}
 
 \item{model}{Provider model identifier. If NULL, a sensible default is used
-per provider. For \code{service = "local-native"}, this is normally a local
+per provider. Gemini defaults to \code{gemini-transcribe-1} and OpenRouter
+to \code{openai/whisper-1}. Use \code{\link[=gen_update_models]{gen_update_models()}} to refresh the file
+transcription routes. Streaming and batch-only models are excluded.
+For \code{service = "local-native"}, this is normally a local
 model file. The CrispASR engine also accepts \code{"auto"} or an explicit
 \verb{hf://OWNER/REPO:FILE} reference. For copy-and-paste convenience,
 \verb{hf://OWNER/REPO/FILE} and
@@ -76,7 +79,8 @@ request and is not replaced by a legacy saved model.}
 \item{language}{Optional language code (e.g., "en", "pt"). If NULL, provider
 auto-detection is used when supported.}
 
-\item{prompt}{Optional prompt to guide transcription (provider-specific).}
+\item{prompt}{Optional prompt to guide transcription (provider-specific).
+Gemini and OpenRouter file transcription do not accept a text prompt.}
 
 \item{directory}{Optional output directory for saved transcripts when
 \code{save_txt = TRUE}. Defaults to \verb{~/.genflow/transcripts} when NULL.}
@@ -90,7 +94,8 @@ audio formats on the single-file path. When large-audio chunking is
 required, Genflow still uses ffmpeg to prepare deterministic mono/16 kHz
 media in \code{chunk_format}.}
 
-\item{diarize}{Logical; when \code{TRUE}, request speaker attribution from native
+\item{diarize}{Logical; when \code{TRUE}, request speaker attribution from
+Gemini (up to 15 minutes per request) and native
 adapters that expose a model-native opt-in mode (currently CrispASR
 Granite Speech 4.1 Plus), then expose and save speaker-attributed text
 whenever the selected model/provider returns speaker metadata. This
@@ -243,8 +248,9 @@ the returned object keeps the regular list representation.
 }
 \description{
 High-level speech-to-text (STT) wrapper that dispatches to provider-specific
-implementations (OpenAI, Groq, AssemblyAI, Cloudflare, Voicegain, Hugging
-Face, registered native engines, and local OpenAI-compatible servers).
+implementations (OpenAI, Gemini, OpenRouter, Groq, AssemblyAI, Cloudflare,
+Voicegain, Hugging Face, registered native engines, and local
+OpenAI-compatible servers).
 Returns the transcribed text and optionally saves a \code{.txt} file. When the
 provider returns speaker-attributed segments and \code{diarize = TRUE}, the text
 file preserves readable speaker turns and a JSON sidecar preserves the

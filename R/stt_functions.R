@@ -1,8 +1,9 @@
 #' Transcribe speech from an audio file
 #'
 #' High-level speech-to-text (STT) wrapper that dispatches to provider-specific
-#' implementations (OpenAI, Groq, AssemblyAI, Cloudflare, Voicegain, Hugging
-#' Face, registered native engines, and local OpenAI-compatible servers).
+#' implementations (OpenAI, Gemini, OpenRouter, Groq, AssemblyAI, Cloudflare,
+#' Voicegain, Hugging Face, registered native engines, and local
+#' OpenAI-compatible servers).
 #' Returns the transcribed text and optionally saves a `.txt` file. When the
 #' provider returns speaker-attributed segments and `diarize = TRUE`, the text
 #' file preserves readable speaker turns and a JSON sidecar preserves the
@@ -10,11 +11,14 @@
 #'
 #' @param audio Character path or URL to an audio or video file. Local videos
 #'   require ffmpeg and `convert = TRUE`; only the audio track is transcribed.
-#' @param service Provider identifier (e.g., "openai", "groq", "assemblyai",
-#'   "cloudflare", "voicegain", "hf", "replicate", `"local-native"`, or
+#' @param service Provider identifier (e.g., "openai", "gemini", "openrouter",
+#'   "groq", "assemblyai", "cloudflare", "voicegain", "hf", "replicate", `"local-native"`, or
 #'   `"local-openai"`).
 #' @param model Provider model identifier. If NULL, a sensible default is used
-#'   per provider. For `service = "local-native"`, this is normally a local
+#'   per provider. Gemini defaults to `gemini-transcribe-1` and OpenRouter
+#'   to `openai/whisper-1`. Use [gen_update_models()] to refresh the file
+#'   transcription routes. Streaming and batch-only models are excluded.
+#'   For `service = "local-native"`, this is normally a local
 #'   model file. The CrispASR engine also accepts `"auto"` or an explicit
 #'   `hf://OWNER/REPO:FILE` reference. For copy-and-paste convenience,
 #'   `hf://OWNER/REPO/FILE` and
@@ -26,6 +30,7 @@
 #' @param language Optional language code (e.g., "en", "pt"). If NULL, provider
 #'   auto-detection is used when supported.
 #' @param prompt Optional prompt to guide transcription (provider-specific).
+#'   Gemini and OpenRouter file transcription do not accept a text prompt.
 #' @param directory Optional output directory for saved transcripts when
 #'   `save_txt = TRUE`. Defaults to `~/.genflow/transcripts` when NULL.
 #' @param label Optional short label used for saved filenames.
@@ -76,7 +81,8 @@
 #'   STT result; `"transcript"` returns a smaller regular result that still
 #'   contains the common status/service/model fields plus text, segments,
 #'   diarization, chunking, and chunk-merge metadata.
-#' @param diarize Logical; when `TRUE`, request speaker attribution from native
+#' @param diarize Logical; when `TRUE`, request speaker attribution from
+#'   Gemini (up to 15 minutes per request) and native
 #'   adapters that expose a model-native opt-in mode (currently CrispASR
 #'   Granite Speech 4.1 Plus), then expose and save speaker-attributed text
 #'   whenever the selected model/provider returns speaker metadata. This
@@ -281,7 +287,7 @@ gen_stt.default <- function(
   if (!is.null(prompt) && !nzchar(prompt)) prompt <- NULL
 
   label_source <- audio
-  prep <- .stt_prepare_audio(audio, convert = convert)
+  prep <- .stt_prepare_audio(audio, convert = convert, service = service)
   if (!is.null(prep$tmp)) {
     on.exit(try(unlink(prep$tmp), silent = TRUE), add = TRUE)
   }
@@ -302,7 +308,7 @@ gen_stt.default <- function(
     if (!is.null(downloaded$tmp)) {
       on.exit(try(unlink(downloaded$tmp), silent = TRUE), add = TRUE)
     }
-    prep <- .stt_prepare_audio(downloaded$path, convert = convert)
+    prep <- .stt_prepare_audio(downloaded$path, convert = convert, service = service)
     if (!is.null(prep$tmp)) {
       on.exit(try(unlink(prep$tmp), silent = TRUE), add = TRUE)
     }
@@ -456,6 +462,8 @@ gen_stt.default <- function(
         timestamps = timestamps
       )
     } else switch(service,
+      "gemini" = .stt_gemini(backend_audio_path, model, language, diarize, timestamps, timeout_api, input_duration_seconds),
+      "openrouter" = .stt_openrouter(backend_audio_path, model, language, timestamps, timeout_api),
       "openai" = .stt_openai(backend_audio_path, model, language, prompt, timeout_api),
       "groq" = .stt_groq(backend_audio_path, model, language, prompt, timeout_api),
       "assemblyai" = .stt_assemblyai(backend_audio_path, language, poll_interval, max_poll_seconds, timeout_api),
@@ -945,6 +953,8 @@ gen_stt.genflow_agent <- function(audio, ...) {
 #' @noRd
 .stt_max_local_file_bytes <- function(service) {
   service <- .stt_normalize_service(service)
+  # Reserve space for the JSON envelope after base64 expansion (20 MB).
+  if (identical(service, "gemini")) return(14990000L)
   if (identical(service, "replicate")) {
     return(as.integer(256 * 1024))
   }
@@ -989,10 +999,7 @@ gen_stt.genflow_agent <- function(audio, ...) {
 #' @keywords internal
 #' @noRd
 .stt_supported_services <- function() {
-  c(
-    "openai", "groq", "assemblyai", "cloudflare", "voicegain", "hf",
-    "replicate", "qwencloud", "local-openai", "local-native"
-  )
+  names(Filter(function(p) isTRUE(p$modalities[["stt"]]), .genflow_provider_registry()))
 }
 
 #' @keywords internal
@@ -1363,6 +1370,8 @@ gen_stt.genflow_agent <- function(audio, ...) {
 .stt_default_model <- function(service) {
   switch(tolower(service),
     "openai" = "whisper-1",
+    "gemini" = "gemini-transcribe-1",
+    "openrouter" = "openai/whisper-1",
     "groq" = "whisper-large-v3-turbo",
     "hf" = "openai/whisper-large-v3-turbo",
     "local-openai" = .genflow_local_setting(
@@ -1386,7 +1395,7 @@ gen_stt.genflow_agent <- function(audio, ...) {
 
 #' @keywords internal
 #' @noRd
-.stt_prepare_audio <- function(audio, convert = TRUE) {
+.stt_prepare_audio <- function(audio, convert = TRUE, service = NULL) {
   if (!is.character(audio) || length(audio) != 1 || !nzchar(audio)) {
     stop("`audio` must be a non-empty character path or URL.")
   }
@@ -1402,6 +1411,9 @@ gen_stt.genflow_agent <- function(audio, ...) {
   audio <- normalizePath(audio, winslash = "/", mustWork = TRUE)
   ext <- tolower(tools::file_ext(audio))
   supported <- c("mp3", "wav", "m4a", "ogg", "oga", "flac", "mpga", "aac", "wma")
+
+  if (identical(service, "gemini")) supported <- names(.stt_gemini_mime)
+  if (identical(service, "openrouter")) supported <- c(setdiff(supported, "wma"), "webm")
 
   if (nzchar(ext) && ext %in% supported) {
     return(list(path = audio, is_url = FALSE, tmp = NULL, ext = ext))
