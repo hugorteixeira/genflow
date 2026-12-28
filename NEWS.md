@@ -1,3 +1,9 @@
+# genflow 0.0.63
+
+- Generate and edit images locally with FLUX 3 Image Klein Q8 and
+  stable-diffusion.cpp on Vulkan. Choose dimensions, steps and seed, and
+  pass up to ten reference images through the image block or `gen_img()`.
+
 # genflow 0.0.55
 
 - Translate provider tasks, methods, modalities and OpenAPI schemas into

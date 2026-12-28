@@ -7,12 +7,12 @@
     .gen_stop("image_decoder_missing", stage="preflight", outcome="not_started")
 }
 
-.gen_image_budget <- function(seconds, clock = Sys.time) {
+.gen_image_budget <- function(seconds, clock = Sys.time, per_call = 300) {
   end <- clock() + seconds
   function() {
     left <- as.numeric(difftime(end, clock(), units="secs"))
     if (!is.finite(left) || left <= 0) .gen_stop("DEADLINE_EXCEEDED", outcome="unknown")
-    min(left, 300)
+    min(left, per_call)
   }
 }
 
@@ -145,6 +145,10 @@
     # Preserve actual bytes even if decoding/publication fails or the URL expires.
     receipt$sources <- list(.gen_image_source(bytes))
     image <- .gen_image_inspect(bytes, budget())
+    if (identical(receipt$service, "local-native") &&
+        (image$metadata$format != "png" || image$metadata$width != receipt$requested_size$width ||
+         image$metadata$height != receipt$requested_size$height))
+      .gen_stop("image_native_output", stage = "output_validation")
     path <- .genflow_write_artifact(image$bytes, directory, label, receipt$service, receipt$model, image$metadata$extension)
     attr(path,"image_metadata") <- c(image$metadata, list(requested_size=receipt$requested_size, sent_size=receipt$sent_size))
     path

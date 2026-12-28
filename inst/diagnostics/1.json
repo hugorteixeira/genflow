@@ -117,6 +117,13 @@
     "additionalProperties": false
   },
   "messages": {
+    "image_native_setup": {"category":"validation","message":"Não foi possível iniciar a geração local de imagem. {reason}","hint":"Confira o sd-cli, o dispositivo Vulkan e a pasta GENFLOW_SDCPP_IMAGE_MODELS_DIR."},
+    "image_native_dimensions": {"category":"validation","message":"O FLUX 3 requer largura e altura múltiplas de 16 pixels."},
+    "image_native_pixels": {"category":"validation","message":"A imagem excede o limite de 64 milhões de pixels do decodificador."},
+    "image_native_guidance": {"category":"validation","message":"O FLUX 3 Image Klein destilado usa CFG fixo em 1."},
+    "image_native_failed": {"category":"provider","message":"O sd-cli encerrou a geração de imagem com código {status}.","hint":"Confira a compatibilidade dos pesos, o Vulkan e a memória disponível."},
+    "image_native_timeout": {"category":"transport","message":"A geração local de imagem excedeu o tempo disponível.","hint":"Aumente o tempo máximo ou reduza a resolução ou os passos."},
+    "image_native_output": {"category":"provider","message":"O sd-cli não entregou um PNG válido com as dimensões solicitadas."},
     "model3d_native_setup": {"message": "A reconstrução 3D local precisa de {reason}.", "hint": "Confira o executável trellis-cli e os pesos GGUF configurados para o worker.", "category": "provider"},
     "model3d_native_input": {"message": "Não foi possível abrir a referência para o modelo 3D.", "category": "validation"},
     "model3d_settings": {"message":"Configuração de reconstrução 3D inválida. {reason}","category":"validation"},

@@ -232,6 +232,10 @@ gen_model_favorites <- function(models = NULL, directory = NULL, catalog = NULL,
     # Normalize older generic Audio rows without rewriting user catalogs.
     if (!"type" %in% names(df)) df$type <- NA_character_
     for (i in which(df$service == "local-native")) {
+      if (identical(df$model[[i]], .gen_flux3_id)) {
+        df$type[[i]] <- "Image"
+        next
+      }
       spec <- .gen_native_sound[[df$model[[i]]]]
       if (!is.null(spec)) {
         df$type[[i]] <- spec$type

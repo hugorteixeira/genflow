@@ -1453,11 +1453,10 @@
   invisible(output_df)
 }
 
-#' Update the downloaded native STT model catalog (internal)
+#' Update the downloaded native model catalog (internal)
 #'
-#' Materializes regular models managed by the canonical CrispASR cache as the
-#' `local-native` provider. Catalog model ids are flat cache filenames rather
-#' than machine-specific absolute paths.
+#' Includes speech models from the CrispASR cache and installed sound and image
+#' profiles. Catalog IDs are portable filenames or profile names.
 #'
 #' @param directory Character path where `local-native.csv` will be saved.
 #' @param verbose Logical flag to print progress.
@@ -1576,7 +1575,8 @@
   }
 
   file_path <- file.path(directory, "local-native.csv")
-  output_df <- rbind(output_df, .gen_native_sound_catalog(installed_only = TRUE))
+  output_df <- rbind(output_df, .gen_native_sound_catalog(installed_only = TRUE),
+                     .gen_native_image_catalog(installed_only = TRUE))
   tryCatch(
     utils::write.table(
       output_df,

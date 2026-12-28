@@ -194,6 +194,11 @@ gen_save_parameter_schema <- function(service, schema, model = NULL, block = NUL
   entry
 })
 
+.gen_parameter_builtin <- function(identity) {
+  if (.gen_is_flux3(identity$block, identity$service, identity$model)) return(.gen_flux3_schema())
+  NULL
+}
+
 #' Resolve service and model schemas into a portable immutable snapshot
 #' @inheritParams gen_parameter_schemas
 #' @param revisions Optional named list with service/model revision numbers.
@@ -201,14 +206,18 @@ gen_save_parameter_schema <- function(service, schema, model = NULL, block = NUL
 #' @return A snapshot containing identity, selected revisions, effective schema
 #'   and content hash. Model properties replace complete service properties;
 #'   `model_options` composes named option definitions with whole-option
-#'   replacement. Required names accumulate. NULL means neither layer is registered.
+#'   replacement. Required names accumulate. Local FLUX 3 Image Klein has built-in
+#'   options even when neither layer is registered (both revisions are zero).
+#'   NULL means there is no applicable schema.
 #' @export
 gen_resolve_parameter_schema <- function(service, model = NULL, block = NULL, revisions = list(), directory = NULL) .gen_management({
   identity <- .gen_parameter_identity(service, model, block)
   .gen_management_assert(.gen_object(revisions) && all(names(revisions) %in% c("service", "model")) &&
     all(vapply(revisions, function(n) .gen_scalar(n, c("integer", "double")) && is.finite(n) && n >= 0 && n == floor(n), logical(1))), "revisions")
   records <- .gen_parameter_records(directory)
-  properties <- .gen_parameter_object(); required <- character(); selected <- list(service = 0L, model = 0L)
+  builtin <- if (!identical(as.numeric(revisions$model), 0)) .gen_parameter_builtin(identity)
+  properties <- builtin$properties %||% .gen_parameter_object()
+  required <- character(); selected <- list(service = 0L, model = 0L)
   for (layer in c("service", "model")) {
     if (layer == "model" && is.null(model)) {
       if (!is.null(revisions$model) && revisions$model != 0) .gen_stop("parameter_schema_revision")
@@ -235,7 +244,7 @@ gen_resolve_parameter_schema <- function(service, model = NULL, block = NULL, re
     }
     required <- union(required, unlist(entry$schema$required, use.names = FALSE))
   }
-  if (!any(unlist(selected) > 0)) return(NULL)
+  if (!any(unlist(selected) > 0) && is.null(builtin)) return(NULL)
   schema <- list(type = "object", properties = properties, required = as.list(required), additionalProperties = FALSE)
   errors <- .gen_parameter_schema_errors(schema, block)
   if (length(errors)) .gen_validation_stop(errors, block)
@@ -253,7 +262,10 @@ gen_resolve_parameter_schema <- function(service, model = NULL, block = NULL, re
       required = list("service", "model"), additionalProperties = FALSE), schema = list(type = "object"), sha256 = list(type = "string", pattern = "^[a-f0-9]{64}$"))
   errors <- .gen_schema_errors(profile, list(type = "object", properties = shape, required = as.list(names(shape)), additionalProperties = FALSE))
   if (length(errors)) return(errors)
-  if (!any(unlist(profile$revisions) > 0) || is.null(profile$model) && profile$revisions$model > 0) return(issue("parameter_schema_invalid"))
+  if (is.null(profile$model) && profile$revisions$model > 0) return(issue("parameter_schema_invalid"))
+  if (!any(unlist(profile$revisions) > 0) &&
+      !.gen_json_equal(profile$schema, .gen_parameter_builtin(profile)))
+    return(issue("parameter_schema_invalid"))
   if (!identical(profile$sha256, .gen_parameter_hash(profile[setdiff(names(profile), "sha256")]))) return(issue("parameter_schema_integrity"))
   errors <- .gen_parameter_schema_errors(profile$schema, profile$block)
   if (match_identity && !.gen_json_equal(profile[c("service", "model", "block")], .gen_parameter_identity(service, model, block)))

@@ -1,7 +1,8 @@
 # Profiles govern data. Transport support is owned by executable library code;
 # an imported schema cannot introduce shell flags, routes, headers or R code.
-.gen_model_options_transport <- function(block, service) {
+.gen_model_options_transport <- function(block, service, model = NULL) {
   if (block == "gen_tts" && service == "local-native") return("voxcpm2")
+  if (.gen_is_flux3(block, service, model)) return("native_image")
   if (block == "gen_img" && service == "replicate") return("replicate")
   if (block == "gen_txt" && (service %in% c("openai", "openrouter", "qwencloud", "llamacpp", names(.GENFLOW_COMPAT_SPECS)) ||
       !is.null(.genflow_get_custom_provider(service)))) return("json")
@@ -24,13 +25,14 @@
     })
     if (is.null(profile) && !length(errors) && !native_options) add("parameter_schema_required", "/args/parameter_schema")
   }
-  if (!is.null(profile)) {
-    checked <- tryCatch({ .gen_parameter_portable(profile)
+  # Local image defaults apply even to a direct call without a pinned schema.
+  if (!is.null(profile) || .gen_is_flux3(contract$id, args$service, args$model)) {
+    checked <- if (is.null(profile)) list() else tryCatch({ .gen_parameter_portable(profile)
       .gen_parameter_snapshot_errors(profile, args$service, args$model, contract$id, TRUE)
     }, error = function(e) list(.gen_issue("parameter_schema_invalid", "")))
     for (e in checked) { e$path <- paste0("/args/parameter_schema", e$path); errors[[length(errors) + 1L]] <- e }
     if (!length(checked)) {
-      schema <- profile$schema
+      schema <- profile$schema %||% .gen_flux3_schema()
       # The immutable block still owns canonical types and hard runtime rules.
       # A profile can supply omitted defaults and add model-specific constraints.
       defaults <- setdiff(names(schema$properties), c(supplied, bound))
@@ -42,7 +44,7 @@
       selected <- args[intersect(names(args), names(schema$properties))]
       errors <- c(errors, .gen_schema_errors(selected, schema, "/args", schema_path = "/parameter_schema/schema"))
       if (length(args$model_options) && is.null(schema$properties$model_options) && !native_options) add("parameter_schema_required", "/args/model_options")
-      args$parameter_schema <- profile
+      args["parameter_schema"] <- list(profile)
     }
   }
   options <- args$model_options
@@ -52,7 +54,9 @@
     if (contract$id == "gen_img" && length(args$replicate_input))
       add("model_options_conflict", "/args/replicate_input")
     if (isTRUE(check_capabilities) && .gen_scalar(args$service)) {
-      transport <- .gen_model_options_transport(contract$id, args$service)
+      transport <- .gen_model_options_transport(contract$id, args$service, args$model)
+      if (transport == "native_image" && !length(errors))
+        errors <- .gen_schema_errors(options, .gen_flux3_schema()$properties$model_options, "/args/model_options")
       unsupported <- if (transport == "none") names(options) else if (transport == "voxcpm2") setdiff(names(options), "cfg") else character()
       if (contract$id == "gen_txt" && args$service == "openai" && .gen_scalar(args$model) &&
           !.genflow_openai_sampling(args$model, args$reasoning)) {

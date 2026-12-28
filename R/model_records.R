@@ -140,7 +140,9 @@
     }
     type <- .openai_type(model)
   }
-  if (service == "local-native" && is.null(.gen_native_sound[[model]])) {
+  if (service == "local-native" && identical(model, .gen_flux3_id)) {
+    type <- "Image"
+  } else if (service == "local-native" && is.null(.gen_native_sound[[model]])) {
     native_path <- native_path %||% tryCatch(.genflow_crispasr_managed_model(model), error = function(e) "")
     if (nzchar(native_path)) type <- .gen_native_model_type(native_path)
   }

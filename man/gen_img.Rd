@@ -45,15 +45,19 @@ Genflow output directory's \code{imgs} subdirectory.}
 
 \item{label}{Optional short label to be used in filenames. If NULL, derived from prompt.}
 
-\item{service}{Provider identifier: \code{"hf"}, \code{"fal"}, \code{"replicate"}, or
-\code{"openai"}.}
+\item{service}{Provider identifier. Use \code{"local-native"} for FLUX 3 Image
+Klein Q8 on Vulkan. Set \code{GENFLOW_SDCPP_BIN} and
+\code{GENFLOW_SDCPP_IMAGE_MODELS_DIR} for custom installations.}
 
 \item{model}{Provider model identifier. When NULL, a provider-specific
 default is selected.}
 
 \item{temp}{Numeric guidance/temperature parameter (provider-specific meaning).}
 
-\item{steps}{Integer inference steps (if supported by provider/model).}
+\item{steps}{Integer inference steps (if supported by provider/model).
+Local Klein defaults to 16 steps, CFG 1, 1024 by 1024, and accepts
+dimensions divisible by 16. Use \code{model_options = list(seed = 42L)}
+for a repeatable seed and \code{add_img} for up to ten ordered references.}
 
 \item{h}{Integer output height in pixels.}
 
@@ -91,7 +95,7 @@ on success or NULL on error), \code{status_api}, \code{status_msg}, \code{servic
 }
 \description{
 High-level image generation wrapper that dispatches to provider-specific
-implementations (Hugging Face, FAL, Replicate, and OpenAI) and saves the
+implementations, including local stable-diffusion.cpp, and saves the
 resulting image to disk.
 }
 \details{

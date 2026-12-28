@@ -1,7 +1,7 @@
 Package: genflow
 Type: Package
 Title: Unified Cloud and Local Generative AI Workflows
-Version: 0.0.55
+Version: 0.0.63
 Authors@R: person(
     given = "Hugo",
     family = "Rzepian Teixeira",
@@ -22,7 +22,8 @@ BugReports: https://github.com/hugorteixeira/genflow/issues
 SystemRequirements: FFmpeg and ffprobe (required for fixed-duration audio
     splitting, sound generation, native text-to-speech, duration validation and image validation; otherwise optional), CrispASR or
     moss-transcribe.cpp CLI (optional, for native speech inference), trellis.cpp
-    with Vulkan and TRELLIS.2 GGUF weights (optional, for image-to-3D inference)
+    with Vulkan and TRELLIS.2 GGUF weights (optional, for image-to-3D inference),
+    stable-diffusion.cpp with Vulkan and compatible weights (optional, for local image generation)
 Roxygen: list(markdown = TRUE, roclets = c("collate", "namespace", "rd"))
 Imports: 
     DT,

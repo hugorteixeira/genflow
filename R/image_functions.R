@@ -1,7 +1,7 @@
 #' Generate an image via a selected provider
 #'
 #' High-level image generation wrapper that dispatches to provider-specific
-#' implementations (Hugging Face, FAL, Replicate, and OpenAI) and saves the
+#' implementations, including local stable-diffusion.cpp, and saves the
 #' resulting image to disk.
 #'
 #' @param prompt Character. Main text prompt describing the desired image.
@@ -10,12 +10,16 @@
 #' @param directory Optional output directory. Defaults to the configured
 #'   Genflow output directory's `imgs` subdirectory.
 #' @param label Optional short label to be used in filenames. If NULL, derived from prompt.
-#' @param service Provider identifier: `"hf"`, `"fal"`, `"replicate"`, or
-#'   `"openai"`.
+#' @param service Provider identifier. Use `"local-native"` for FLUX 3 Image
+#'   Klein Q8 on Vulkan. Set `GENFLOW_SDCPP_BIN` and
+#'   `GENFLOW_SDCPP_IMAGE_MODELS_DIR` for custom installations.
 #' @param model Provider model identifier. When NULL, a provider-specific
 #'   default is selected.
 #' @param temp Numeric guidance/temperature parameter (provider-specific meaning).
 #' @param steps Integer inference steps (if supported by provider/model).
+#'   Local Klein defaults to 16 steps, CFG 1, 1024 by 1024, and accepts
+#'   dimensions divisible by 16. Use `model_options = list(seed = 42L)`
+#'   for a repeatable seed and `add_img` for up to ten ordered references.
 #' @param h Integer output height in pixels.
 #' @param y Integer output width in pixels (named `y` here to match internal calls).
 #' @param model_version Optional Replicate model version. It can also be
@@ -78,9 +82,9 @@ gen_img.default <- function(
 ) {
   withCallingHandlers({
     .gen_internal_validate("gen_img", version = 3L)
-    if (length(model_options)) replicate_input <- model_options
+    if (service == "replicate" && length(model_options)) replicate_input <- model_options
     .gen_image_tools()
-    budget <- .gen_image_budget(max_poll_seconds)
+    budget <- .gen_image_budget(max_poll_seconds, per_call = if (service == "local-native") Inf else 300)
     references <- .gen_image_references(add_img,service,model,budget)
     directory <- .genflow_media_directory(directory,"imgs",persist)
     final_prompt <- .genflow_prepare_prompt(prompt,add)
@@ -90,7 +94,8 @@ gen_img.default <- function(
     if (length(references) || service %in% c("openai","fal","openrouter","gemini","qwencloud")) common$references <- references
     if (service %in% c("fal","replicate")) common <- c(common,list(poll_interval=poll_interval,max_poll_seconds=max_poll_seconds))
     if (service == "replicate") common <- c(common,list(model_version=model_version,replicate_input=replicate_input))
-    adapter <- if (service %in% c("gemini","openrouter")) {
+    if (service == "local-native" && length(model_options)) common$model_options <- model_options
+    adapter <- if (service == "local-native") .gen_img_native else if (service %in% c("gemini","openrouter")) {
       common$service <- service
       .gen_img_media
     } else get(paste0(".gen_img_",service),envir=environment(gen_img.default))

@@ -50,6 +50,13 @@
     supported <- if(block=="gen_txt") isTRUE(unname(cap$adapter_features["vision"])) else isTRUE(cap$image_references$supported)
     if (!is.null(cap) && !supported) fixed("add_img",list(NULL),"image_not_supported")
   }
+  if (.gen_is_flux3(block, service, args$model)) {
+    for (key in c("model_version", "poll_interval", "replicate_input"))
+      fixed(key, list(props[[key]]$default), "invalid_combination")
+    native <- .gen_flux3_schema()$properties
+    put("temp", native$temp, "image_native_guidance", disabled = TRUE)
+    for (key in c("h", "y", "steps")) put(key, native[[key]], "invalid_combination")
+  }
   if (block == "gen_video" && !"model" %in% bound && .gen_scalar(args$model)) {
     routes <- Filter(function(r) identical(r$operation,"video.generate") && !is.null(r$transport), gen_model_routes(service,args$model))
     if (length(routes)) {
@@ -206,17 +213,20 @@ gen_block_configuration <- function(block, service, model = NULL, version = NULL
       schema$properties[[key]][["x-ui"]]$reason <- gen_error_message(rules[[key]]$message)
     }
   }
-  if (usable_profile) {
-    for (key in intersect(names(props), names(profile$schema$properties)))
-      schema$properties[[key]] <- .gen_form_property(schema$properties[[key]], profile$schema$properties[[key]])
-    schema$required <- as.list(union(unlist(schema$required), unlist(profile$schema$required)))
+  # Project built-in options even when the editor has not pinned a profile.
+  projection <- if (usable_profile) profile$schema else if (is.null(profile) &&
+      .gen_is_flux3(block, checked$args$service, checked$args$model)) .gen_flux3_schema()
+  if (!is.null(projection)) {
+    for (key in intersect(names(props), names(projection$properties)))
+      schema$properties[[key]] <- .gen_form_property(schema$properties[[key]], projection$properties[[key]])
+    schema$required <- as.list(union(unlist(schema$required), unlist(projection$required)))
   }
   if ("model_options" %in% names(props)) {
     options <- schema$properties$model_options
     options[["x-ui"]]$hidden <- FALSE
-    transport <- if (.gen_scalar(checked$args$service)) .gen_model_options_transport(block, checked$args$service) else "none"
+    transport <- if (.gen_scalar(checked$args$service)) .gen_model_options_transport(block, checked$args$service, checked$args$model) else "none"
     if (transport == "none" || !is.null(profile) && !usable_profile ||
-        transport != "voxcpm2" && (!usable_profile || is.null(profile$schema$properties$model_options))) {
+        transport != "voxcpm2" && is.null(projection$properties$model_options)) {
       if (transport == "none") options[["x-ui"]]$unsupported <- TRUE
       options[["x-ui"]]$disabled <- TRUE
       options[["x-ui"]]$reason <- gen_error_message(if (transport == "none") "model_options_unsupported" else "parameter_schema_required")

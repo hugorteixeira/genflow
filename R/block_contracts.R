@@ -276,6 +276,10 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
     failure <- tryCatch({ .genflow_validate_portable(args); NULL },error=function(e)e)
     if (!is.null(failure)) errors <- c(errors,list(.gen_issue("nonportable_arguments","/args",conditionMessage(failure))))
   }
+  # Ordered references may be supplied as an R character vector or JSON array.
+  if (block == "gen_img" && is.character(args[["add_img"]]) &&
+      is.null(dim(args$add_img)) && length(args$add_img) > 1L)
+    args$add_img <- as.list(unname(args$add_img))
   if (block %in% c("content","transcribe","judge")) {
     args <- gen_normalize_object(args,"ai")
     if (.gen_object(args$ai)) args$ai <- gen_normalize_object(args$ai,c("parameters","fixture"))
@@ -304,6 +308,12 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
     if (!isTRUE(unname(cap$adapter_features["vision"]))) add("add_img",gen_error_message("image_not_supported"),"image_not_supported")
   }
   if (identical(block,"gen_img")) {
+    if (.gen_is_flux3(block, args$service, args$model)) {
+      for (key in c("h", "y")) if (usable(key) && args[[key]] %% 16 != 0)
+        add(key, gen_error_message("image_native_dimensions"), "image_native_dimensions")
+      if (usable("h") && usable("y") && as.double(args$h) * args$y > 64e6)
+        add("y", gen_error_message("image_native_pixels"), "image_native_pixels")
+    }
     if (isTRUE(check_capabilities) && usable("add_img") && length(args$add_img) && usable("service") && usable("model")) {
       spec <- .gen_image_reference_spec(args$service,args$model)
       if (!isTRUE(spec$supported)) add("add_img",gen_error_message("image_references_unsupported"),"image_references_unsupported") else
@@ -329,7 +339,7 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
       if (!is.null(record) && !contract$studio$id %in% record$tags)
         add("model", gen_error_message("unsupported_model_inputs"), "unsupported_model_inputs")
     }
-    if (args$service == "local-native" && block %in% c("gen_sfx", "gen_music")) strict <- TRUE
+    if (args$service == "local-native" && block %in% c("gen_img", "gen_sfx", "gen_music")) strict <- TRUE
     if(strict) {
       match <- gen_model_match(args$service,args$model,contract$studio$id,roles,complete=bindings_known)
       if(!match$compatible) add("model",match$reason,"unsupported_model_inputs")

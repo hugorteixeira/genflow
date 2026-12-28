@@ -30,7 +30,9 @@ An omitted layer selects its latest revision; 0 excludes that layer.}
 A snapshot containing identity, selected revisions, effective schema
 and content hash. Model properties replace complete service properties;
 \code{model_options} composes named option definitions with whole-option
-replacement. Required names accumulate. NULL means neither layer is registered.
+replacement. Required names accumulate. Local FLUX 3 Image Klein has built-in
+options even when neither layer is registered (both revisions are zero).
+NULL means there is no applicable schema.
 }
 \description{
 Resolve service and model schemas into a portable immutable snapshot

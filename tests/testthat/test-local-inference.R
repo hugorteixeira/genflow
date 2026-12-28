@@ -637,6 +637,7 @@ test_that("local diagnostics can target one adapter without unrelated warnings",
     adapters = "local-native"
   )
   expect_true("Native STT CLI" %in% native$component)
+  expect_true("Native image · FLUX 3 Image Klein Q8" %in% native$component)
   expect_true("Vulkan" %in% native$component)
 
   ollama <- gen_local_diagnostics(

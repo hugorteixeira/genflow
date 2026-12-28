@@ -235,8 +235,9 @@ gen_view(image_result)
 References may be paths, HTTP(S) URLs or image data URIs. Pass one string or an
 ordered vector/list, including `previous_image$response_value`. Reference support
 is model-specific; inspect `gen_capabilities(service, model)$image_references`.
-OpenAI GPT Image edits (up to 16 references) and `fal-ai/flux-2/edit` (up to four)
-are mapped. Other models reject references rather than silently dropping them.
+Supported models include OpenAI GPT Image (up to 16 references), local FLUX 3
+Image Klein (up to ten) and `fal-ai/flux-2/edit` (up to four). Models without
+reference support reject these inputs.
 
 ```r
 scene <- gen_img("Reference 1 is the rabbit; reference 2 is the cat, in a garden",
@@ -257,6 +258,39 @@ retains `inference_status = "SUCCESS"`, `status_api = "ERROR"` and an
 without another inference. Receipts can contain expiring URLs or image bytes;
 store them with your job, not in public diagnostics. Batch automatic recovery
 retains these failures for explicit media recovery. Invalid media stays invalid.
+
+#### Local FLUX 3 Image Klein
+
+```r
+cup <- gen_img("A blue ceramic mug beside an orange",
+               service = "local-native", model = "flux-3-image-klein-q8_0",
+               y = 768L, h = 512L, model_options = list(seed = 7031L))
+if (cup$status_api == "SUCCESS") {
+  yellow <- gen_img("Change the mug to lemon yellow, keep the orange",
+                    service = "local-native", add_img = cup$response_value,
+                    y = 768L, h = 512L)
+}
+```
+
+This profile uses stable-diffusion.cpp with FLUX 3 support and Vulkan. It
+defaults to 1024 × 1024, Euler, 16 steps, CFG 1 and a random seed (`-1`).
+Use multiples of 16 for width (`y`) and height (`h`). Each call publishes one
+PNG. Use `max_poll_seconds` to budget setup and inference (default 600 seconds).
+
+Install `sd-cli` in `$XDG_DATA_HOME/genflow/stable-diffusion.cpp/bin` or on
+`PATH`, or set `GENFLOW_SDCPP_BIN`. Genflow looks for the following files in
+the sibling `models` directory and in `~/SwarmUI/Models`. It does not download
+or copy weights. The default for `XDG_DATA_HOME` is `~/.local/share`.
+
+- `unet/flux-3-image-klein-Q8_0.gguf`
+- `text_encoders/Qwen3-VL-4B-Instruct-Q4_K_M.gguf`
+- `VAE/Flux/flux2-vae.safetensors`
+
+For a custom root, set `GENFLOW_SDCPP_IMAGE_MODELS_DIR` (image only) or
+`GENFLOW_SDCPP_MODELS_DIR` (shared with video). Flat directories also work.
+Host settings `GENFLOW_SDCPP_BACKEND` and `GENFLOW_SDCPP_MAX_VRAM` default to
+`vulkan0` and 10 GiB. Use `gen_model_choices("local-native", "image.generate")`
+for the current installation status.
 
 ### Cloud speech-to-text
 

@@ -121,6 +121,9 @@
   reconstruction <- .gen_3d_model_route(service,model)
   if (!is.null(reconstruction)) return(list(reconstruction))
   if (service == "openai") return(.openai_routes(.openai_record(model)))
+  if (service == "local-native" && model == .gen_flux3_id)
+    return(list(.gen_route("image.generate", "add_img", "image", transport = service, source = model,
+      limits = list(min_images = 0L, max_images = .gen_flux3_max_refs, dimension_multiple = 16L))))
   if (service == "local-native") return(.gen_native_sound_routes(model))
   if (model %in% .stt_file_models[[service]]) {
     source <- if (service == "gemini") paste0("https://generativelanguage.googleapis.com/v1beta/models/",model) else
@@ -417,11 +420,10 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
     df <- data.frame(service = service, model = unlist(ids, use.names = FALSE),
                      type = rep(c("SFX", "Music"), lengths(ids)), pricing = "", description = "", source_file = "")
   }
-  native_sound <- service == "local-native" && operation %in% c("audio.music", "audio.sfx")
-  if (native_sound) {
-    sound <- .gen_native_sound_catalog()
-    sound$source_file <- ""
-    df <- rbind(sound, df[!df$model %in% sound$model, , drop = FALSE])
+  if (service == "local-native" && operation %in% c("audio.music", "audio.sfx", "image.generate")) {
+    native <- if (operation == "image.generate") .gen_native_image_catalog() else .gen_native_sound_catalog()
+    native$source_file <- ""
+    df <- rbind(native, df[!df$model %in% native$model, , drop = FALSE])
   }
   if (!service %in% .gen_routed_services) {
     manual <- !service %in% c("local-native", "assemblyai", "cloudflare", "voicegain", "elevenlabs", "comfyui")

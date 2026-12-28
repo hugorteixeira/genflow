@@ -81,6 +81,7 @@
           "field": "service",
           "values": {
             "hf": "black-forest-labs/FLUX.1-schnell",
+            "local-native": "flux-3-image-klein-q8_0",
             "fal": "fal-ai/flux/schnell",
             "replicate": "black-forest-labs/flux-schnell",
             "openai": "gpt-image-2",

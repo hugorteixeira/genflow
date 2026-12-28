@@ -1149,6 +1149,10 @@ gen_local_diagnostics <- function(config = NULL,
       check_remote = isTRUE(check_endpoints)
     ))
     rows[[length(rows) + 1L]] <- .genflow_native_tts_diagnostics(config,timeout)
+    image <- .gen_native_image_runtime()
+    rows[[length(rows) + 1L]] <- .genflow_diagnostic_row("Native image · FLUX 3 Image Klein Q8",
+      if (is.null(image$problem)) "ok" else "warning",
+      image$problem %||% paste("sd-cli and weights installed", image$backend, paste0(image$vram, " GiB"), sep = " · "))
     rows[[length(rows) + 1L]] <- .genflow_vulkan_diagnostic(
       timeout,
       required = identical(config$stt_native_device, "vulkan") || identical(config$tts_native_device, "vulkan")

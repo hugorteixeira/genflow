@@ -33,7 +33,7 @@
 
 .genflow_provider_registry <- function() {
   text <- c("openai", "openrouter", "anthropic", names(.GENFLOW_COMPAT_SPECS), "gemini", "qwencloud", "hf", "ollama", "llamacpp")
-  image <- c("hf", "fal", "openai", "replicate", "gemini", "openrouter", "qwencloud")
+  image <- c("hf", "fal", "openai", "replicate", "gemini", "openrouter", "qwencloud", "local-native")
   stt <- c("openai", "gemini", "openrouter", "groq", "assemblyai", "cloudflare", "voicegain", "hf", "replicate", "qwencloud", "local-native", "local-openai")
   catalog <- setdiff(names(.GENFLOW_PROVIDER_LABELS), c("local-openai", "comfyui", "assemblyai", "cloudflare", "voicegain"))
   out <- lapply(names(.GENFLOW_PROVIDER_LABELS), function(id) {
@@ -150,7 +150,7 @@ gen_capabilities <- function(service, model = NULL, reasoning = NULL, directory 
        adapter_features = features, model_record = record,
        model_support = if (!length(record$tags)) "unverified" else if (length(record$pending)) "partial" else "documented",
        model_options = stats::setNames(lapply(.gen_parameter_blocks, function(block)
-         .gen_model_options_transport(block, id)), .gen_parameter_blocks),
+         .gen_model_options_transport(block, id, model)), .gen_parameter_blocks),
        image_references = .gen_image_reference_spec(id,model,directory),
        sampling_temperature = if (id == "openai" && !is.null(model)) .genflow_openai_sampling(model, reasoning) else NA)
 }
@@ -158,7 +158,7 @@ gen_capabilities <- function(service, model = NULL, reasoning = NULL, directory 
 # Explicit model/task mappings. An unlisted model is not guessed from its name.
 .gen_image_reference_spec <- function(service, model=NULL, directory=NULL) {
   model <- model %||% ""
-  if(service %in% c("gemini","openrouter","fal","replicate","qwencloud")) {
+  if(service %in% c("gemini","openrouter","fal","replicate","qwencloud","local-native")) {
     routes <- Filter(function(r) r$operation=="image.generate" && !is.null(r$transport),gen_model_routes(service,model,directory))
     n <- if(length(routes)) routes[[1]]$limits$max_images %||% 0L else 0L
     return(list(supported=n>0,min_images=if(length(routes)) routes[[1]]$limits$min_images %||% 0L else 0L,max_images=n,max_data_uri=4*ceiling(.gen_image_limit/3)+100,qualification=if(length(routes)) "documented" else "unmapped"))

@@ -1755,7 +1755,7 @@ server <- function(input, output, session) {
   agent_summary_cache <- new.env(parent = emptyenv())
 
   initial_models_dir <- .genflow_resolve_models_dir()
-  # Native STT is a local inventory, so keep it current without requiring a
+  # Native models form a local inventory, so keep it current without requiring a
   # network-style manual provider refresh when the app opens.
   try(
     gen_update_models(
@@ -3637,7 +3637,7 @@ server <- function(input, output, session) {
       as.character(adapter %||% "ollama")[1],
       ollama = "Ollama",
       llamacpp = "llama.cpp",
-      `local-native` = "Native audio",
+      `local-native` = "Native (local)",
       `local-openai` = "STT server",
       "local adapter"
     )
