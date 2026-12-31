@@ -1,3 +1,7 @@
+# genflow 0.0.67
+
+- Pair a Worker account, select a device and model, submit local speech and media tasks, manage approvals and collect results from R.
+
 # genflow 0.0.66
 
 - List ready local image and video profiles with `gen_native_media()`. Hosts

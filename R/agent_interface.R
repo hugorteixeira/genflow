@@ -1340,7 +1340,14 @@
       .agents_tab_ui(),
       .models_tab_ui(),
       .local_inference_tab_ui(),
-      .transfer_tab_ui()
+      .transfer_tab_ui(),
+      tabPanel("Worker", value = "worker",
+        div(class = "gf-tab-body", div(class = "gf-panel",
+          div(class = "gf-section-header", h3("GPUs e pedidos")),
+          p("Conecte esta instalação uma vez. Use a mesma conta para solicitar uma placa ou autorizar pedidos."),
+          textInput("worker_server", "Endereço do Studio ou Fossick", placeholder = "https://"),
+          actionButton("worker_pair", "Conectar"),
+          uiOutput("worker_panel"))))
     )
   )
 }
@@ -1762,6 +1769,18 @@
 }
 
 server <- function(input, output, session) {
+  worker_origin <- reactiveVal(tryCatch(.worker_origin(.worker_connection()$server), error = function(e) NULL))
+  observeEvent(input$worker_pair, {
+    tryCatch({
+      gen_worker_connect(input$worker_server)
+      worker_origin(.worker_connection()$server)
+    }, error = function(e) showNotification(conditionMessage(e), type = "error"))
+  })
+  output$worker_panel <- renderUI({
+    if (is.null(worker_origin())) return(NULL)
+    tags$a(href = paste0(worker_origin(), "/gw/"), target = "_blank", rel = "noreferrer",
+           "Abrir fila, modelos e aprovações")
+  })
   setup_state <- reactiveValues(
     list = character(),
     selected = NULL,
