@@ -86,7 +86,9 @@ of these references. Support and limits depend on the selected model.}
 \code{parameter_schema}; unsupported transports reject options before inference.}
 
 \item{parameter_schema}{Portable snapshot from \code{\link[=gen_resolve_parameter_schema]{gen_resolve_parameter_schema()}}.
-Nonempty options without a snapshot resolve the current registered schema.}
+Nonempty options without a snapshot resolve the current schema. For GPT
+Image 2.6 Sunburst, use \code{model_options = list(quality = "xhigh", complexity = "high")}
+and \verb{y = 2048L, h = 1152L} for a widescreen raster image.}
 }
 \value{
 Invisibly returns a list with fields such as \code{response_value} (saved file path

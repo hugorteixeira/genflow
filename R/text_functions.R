@@ -1938,6 +1938,260 @@
   last_error
 }
 
+#' @keywords internal
+#' @noRd
+.unsloth_base_url <- function(base_url = NULL, config = NULL) {
+  explicit <- as.character(base_url %||% "")[1]
+  if (is.na(explicit)) {
+    explicit <- ""
+  }
+  resolved <- if (nzchar(trimws(explicit))) {
+    explicit
+  } else {
+    .genflow_local_setting(
+      field = "unsloth_base_url",
+      env = c("UNSLOTH_BASE_URL", "UNSLOTH_STUDIO_BASE_URL"),
+      default = "http://127.0.0.1:8888",
+      config = config
+    )
+  }
+  base_url <- .text_local_url(resolved, "base_url")
+  # Accept env values with trailing /v1 and normalize to service root.
+  base_url <- sub("/v1$", "", base_url, ignore.case = TRUE)
+  base_url
+}
+
+#' @keywords internal
+#' @noRd
+.unsloth_base_url_candidates <- function(base_url = NULL, config = NULL) {
+  primary <- .unsloth_base_url(base_url = base_url, config = config)
+  candidates <- trimws(as.character(primary))
+  candidates <- sub("/+$", "", candidates)
+  unique(candidates[nzchar(candidates)])
+}
+
+#' @keywords internal
+#' @noRd
+.unsloth_api_key <- function() {
+  .genflow_first_env(c(
+    "UNSLOTH_API_KEY",
+    "UNSLOTH_STUDIO_AUTH_TOKEN",
+    "UNSLOTH_STUDIO_API_KEY"
+  ))
+}
+
+#' @keywords internal
+#' @noRd
+.unsloth_resolve_model <- function(model,
+                                   timeout_secs = 10,
+                                   base_url = NULL,
+                                   config = NULL) {
+  model_chr <- as.character(model %||% "")[1]
+  if (is.na(model_chr)) {
+    model_chr <- ""
+  }
+  model_chr <- trimws(model_chr)
+  if (nzchar(model_chr) && !identical(model_chr, "gpt-5-mini")) {
+    return(model_chr)
+  }
+
+  configured_model <- .genflow_local_setting(
+    field = "unsloth_model",
+    env = c("UNSLOTH_MODEL", "UNSLOTH_STUDIO_MODEL"),
+    default = "",
+    config = config
+  )
+  if (nzchar(configured_model)) {
+    return(configured_model)
+  }
+
+  discovery_timeout <- if (is.numeric(timeout_secs) && length(timeout_secs) == 1 && !is.na(timeout_secs) && timeout_secs > 0) {
+    min(timeout_secs, 10)
+  } else {
+    10
+  }
+  base_urls <- .unsloth_base_url_candidates(
+    base_url = base_url,
+    config = config
+  )
+  api_key <- .unsloth_api_key()
+
+  header_args <- list("Content-Type" = "application/json")
+  if (nzchar(api_key)) {
+    header_args[["Authorization"]] <- paste("Bearer", api_key)
+  }
+  headers <- do.call(httr::add_headers, header_args)
+
+  model_paths <- c("/v1/models", "/models")
+  discovered_model <- ""
+  for (candidate_base in base_urls) {
+    for (model_path in model_paths) {
+      candidate <- tryCatch(
+        {
+          models_response <- httr::GET(
+            url = paste0(candidate_base, model_path),
+            headers,
+            httr::timeout(discovery_timeout)
+          )
+          if (httr::status_code(models_response) != 200) {
+            stop(
+              "Unsloth model discovery returned HTTP ",
+              httr::status_code(models_response),
+              call. = FALSE
+            )
+          }
+
+          models_content <- httr::content(models_response, as = "parsed", type = "application/json", encoding = "UTF-8")
+          models <- models_content$data %||% models_content$models
+          model_values <- character()
+          if (is.data.frame(models) && nrow(models) > 0) {
+            model_values <- as.character(models$id %||% models$model %||% models$name %||% "")
+          } else if (is.list(models) && length(models) > 0) {
+            model_values <- vapply(models, function(entry) {
+              if (!is.list(entry)) {
+                return("")
+              }
+              as.character(entry$id %||% entry$model %||% entry$name %||% "")
+            }, character(1), USE.NAMES = FALSE)
+          }
+          model_values <- unique(trimws(model_values[!is.na(model_values) & nzchar(model_values)]))
+          if (length(model_values) == 0) {
+            ""
+          } else {
+            model_values[[1]]
+          }
+        },
+        error = function(e) ""
+      )
+      if (nzchar(candidate)) {
+        discovered_model <- candidate
+        break
+      }
+    }
+    if (nzchar(discovered_model)) {
+      break
+    }
+  }
+
+  if (nzchar(discovered_model)) discovered_model else "default"
+}
+
+#' Internal: Unsloth Studio OpenAI-compatible local chat call
+#'
+#' Calls a local Unsloth Studio server (`/v1/chat/completions` or
+#' `/chat/completions`) and returns textual content, tool-call payload, or an
+#' error sentinel string.
+#'
+#' @keywords internal
+#' @noRd
+.gen_txt_unsloth <- function(prompt,
+                             model,
+                             temp_v,
+                             reasoning,
+                             add_img,
+                             tools = FALSE,
+                             my_tools = NULL,
+                             plugins = NULL,
+                             timeout_secs = 80,
+                             base_url = NULL,
+                             config = NULL,
+                             model_options = list()) {
+  base_url_candidates <- .unsloth_base_url_candidates(
+    base_url = base_url,
+    config = config
+  )
+  api_key <- .unsloth_api_key()
+  model <- .unsloth_resolve_model(
+    model,
+    timeout_secs = timeout_secs,
+    base_url = base_url_candidates[[1]],
+    config = config
+  )
+  chat_paths <- c("/v1/chat/completions", "/chat/completions")
+
+  if (!is.null(plugins)) {
+    warning("`plugins` is currently ignored for service = 'unsloth'.")
+  }
+
+  initial_message <- list(role = "user", content = .gen_text_user_content(prompt, add_img))
+
+  body <- list(
+    model = model,
+    messages = list(initial_message),
+    temperature = temp_v,
+    stream = FALSE
+  )
+  if (!is.null(reasoning)) {
+    body$reasoning_effort <- reasoning
+  }
+  if (isTRUE(tools)) {
+    tools_payload <- NULL
+    if (is.function(my_tools)) {
+      tools_payload <- tryCatch(my_tools(), error = function(e) {
+        warning("Error while building tools for Unsloth: ", conditionMessage(e))
+        NULL
+      })
+    } else if (!is.null(my_tools)) {
+      tools_payload <- my_tools
+    }
+    if (!is.null(tools_payload)) {
+      body$tools <- tools_payload
+      body$tool_choice <- "auto"
+    }
+  }
+
+  header_args <- list("Content-Type" = "application/json")
+  if (nzchar(api_key)) {
+    header_args[["Authorization"]] <- paste("Bearer", api_key)
+  }
+  headers <- do.call(httr::add_headers, header_args)
+  body <- .gen_model_payload(body, model_options)
+
+  last_error <- "API_ERRORR: Could not connect to a compatible Unsloth chat endpoint."
+
+  for (candidate_base in base_url_candidates) {
+    for (chat_path in chat_paths) {
+      api_url <- paste0(candidate_base, chat_path)
+      response <- tryCatch(
+        {
+          httr::POST(
+            url = api_url,
+            headers,
+            body = toJSON(body, auto_unbox = TRUE, null = "null"),
+            encode = "json",
+            config = httr::timeout(timeout_secs)
+          )
+        },
+        error = function(e) {
+          err_msg <- conditionMessage(e)
+          if (grepl("Timeout was reached|Operation timed out", err_msg, ignore.case = TRUE)) {
+            return(paste0("TIMEOUT_ERRORR_HTTR: API call exceeded ", timeout_secs, " seconds."))
+          }
+          paste0("HTTR_ERRORR: ", err_msg)
+        }
+      )
+
+      if (is.character(response) && (startsWith(response, "TIMEOUT_ERRORR_HTTR:") || startsWith(response, "HTTR_ERRORR:"))) {
+        if (!.genflow_try_next_route(response)) return(response)
+        last_error <- response
+        next
+      }
+
+      if (http_status(response)$category != "Success") {
+        last_error <- .genflow_provider_failure(.gen_provider_http_error(httr::status_code(response), .gen_provider_body(response)))
+        if (!.genflow_try_next_route(last_error)) return(last_error)
+        next
+      }
+
+      result <- .gen_provider_json(response)
+
+      return(.genflow_chat_result(result))
+    }
+  }
+
+  last_error
+}
+
 #' Internal: HuggingFace TGI chat call
 #'
 #' Calls a HuggingFace Inference (TGI) OpenAI-compatible chat endpoint and
@@ -2109,7 +2363,7 @@
 #'   `"openrouter"`, `"anthropic"`, `"groq"`, `"cerebras"`, `"together"`,
 #'   `"sambanova"`, `"nebius"`, `"deepseek"`, `"perplexity"`, `"fireworks"`,
 #'   `"deepinfra"`, `"hyperbolic"`, `"gemini"`, `"hf"`, `"ollama"`,
-#'   `"llamacpp"`), or a custom id configured with
+#'   `"llamacpp"`, `"unsloth"`), or a custom id configured with
 #'   [set_provider_openai_compat()].
 #' @param model Character; model identifier for the chosen `service`.
 #' @param temp Numeric sampling temperature. The OpenAI adapter omits this
@@ -2242,7 +2496,7 @@ gen_txt.default <- function(
     if (!is.null(resolver)) {
       args <- list(model = model)
       if (service != "gemini") args$timeout_secs <- timeout_api
-      if (service %in% c("ollama", "llamacpp")) args["base_url"] <- list(base_url)
+      if (service %in% c("ollama", "llamacpp", "unsloth")) args["base_url"] <- list(base_url)
       model <- do.call(get(resolver, envir = asNamespace("genflow")), args)
     }
   }
@@ -2316,7 +2570,7 @@ gen_txt.default <- function(
     args <- list(prompt = prompt, model = model, temp_v = temp_v, reasoning = reasoning,
                  add_img = add_img, tools = tools, my_tools = my_tools,
                  plugins = plugins, timeout_secs = timeout_api)
-    if (service %in% c("ollama", "llamacpp")) args["base_url"] <- list(base_url)
+    if (service %in% c("ollama", "llamacpp", "unsloth")) args["base_url"] <- list(base_url)
     if (!is.null(max_output_tokens)) args$max_output_tokens <- max_output_tokens
     if (length(attachments)) args$attachments <- attachments
     if (length(model_options)) args$model_options <- model_options

@@ -60,7 +60,13 @@
     .genflow_credential_spec_row("llamacpp", "llama-cpp", "LLAMACPP_BASE_URL", "Base URL", "base_url", FALSE, default_value = "http://127.0.0.1:8080"),
     .genflow_credential_spec_row("llamacpp", "llama-cpp", "LLAMA_CPP_BASE_URL", "Base URL alias", "base_url", FALSE),
     .genflow_credential_spec_row("llamacpp", "llama-cpp", "LLAMACPP_API_KEY", "Optional API key", "api_key", TRUE, FALSE, required_group = "llamacpp_api_key"),
-    .genflow_credential_spec_row("llamacpp", "llama-cpp", "LLAMA_CPP_API_KEY", "Optional API key alias", "api_key", TRUE, FALSE, required_group = "llamacpp_api_key")
+    .genflow_credential_spec_row("llamacpp", "llama-cpp", "LLAMA_CPP_API_KEY", "Optional API key alias", "api_key", TRUE, FALSE, required_group = "llamacpp_api_key"),
+
+    .genflow_credential_spec_row("unsloth", "Unsloth", "UNSLOTH_BASE_URL", "Base URL", "base_url", FALSE, default_value = "http://127.0.0.1:8888"),
+    .genflow_credential_spec_row("unsloth", "Unsloth", "UNSLOTH_STUDIO_BASE_URL", "Studio Base URL alias", "base_url", FALSE),
+    .genflow_credential_spec_row("unsloth", "Unsloth", "UNSLOTH_API_KEY", "API key", "api_key", TRUE, FALSE, required_group = "unsloth_api_key"),
+    .genflow_credential_spec_row("unsloth", "Unsloth", "UNSLOTH_STUDIO_AUTH_TOKEN", "Studio auth token alias", "api_key", TRUE, FALSE, required_group = "unsloth_api_key"),
+    .genflow_credential_spec_row("unsloth", "Unsloth", "UNSLOTH_STUDIO_API_KEY", "Studio API key alias", "api_key", TRUE, FALSE, required_group = "unsloth_api_key")
   )
 
   for (id in names(.GENFLOW_COMPAT_SPECS)) {

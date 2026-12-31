@@ -66,7 +66,7 @@ sanitized derivation of \code{context}.}
 \code{"openrouter"}, \code{"anthropic"}, \code{"groq"}, \code{"cerebras"}, \code{"together"},
 \code{"sambanova"}, \code{"nebius"}, \code{"deepseek"}, \code{"perplexity"}, \code{"fireworks"},
 \code{"deepinfra"}, \code{"hyperbolic"}, \code{"gemini"}, \code{"hf"}, \code{"ollama"},
-\code{"llamacpp"}), or a custom id configured with
+\code{"llamacpp"}, \code{"unsloth"}), or a custom id configured with
 \code{\link[=set_provider_openai_compat]{set_provider_openai_compat()}}.}
 
 \item{model}{Character; model identifier for the chosen \code{service}.}

@@ -40,7 +40,7 @@ gen_tts(text, ...)
 \method{gen_tts}{genflow_agent}(text, ...)
 }
 \arguments{
-\item{text}{Character. The text to synthesize.}
+\item{text}{Character. The text to synthesize. For Drama 3, mark each turn with a speaker tag such as <|speaker:0|> or <|speaker:1|>.}
 
 \item{...}{Reserved for future provider-specific arguments.}
 
@@ -89,9 +89,9 @@ TRUE. Explicit FALSE prevents using \code{reference_audio} with CrispASR.}
 to FALSE; disabling it requires \code{marking_responsibility = TRUE}.}
 
 \item{marking_responsibility}{Engine attestation when disabling the spoken
-disclaimer. Defaults to TRUE. Engine watermarking remains on.}
+disclaimer. Defaults to TRUE. The CrispASR watermark setting applies only to VoxCPM2.}
 
-\item{executable}{Optional CrispASR executable, overriding local configuration.}
+\item{executable}{Optional path to CrispASR for VoxCPM2 or audiocpp_cli for Drama 3.}
 
 \item{native_device}{Local accelerator: auto, cpu, vulkan, cuda or metal.}
 
@@ -99,7 +99,7 @@ disclaimer. Defaults to TRUE. Engine watermarking remains on.}
 
 \item{seed}{Optional native RNG seed (0 uses VoxCPM2's default seed 42).}
 
-\item{steps}{Optional native diffusion steps (default 10).}
+\item{steps}{Optional VoxCPM2 diffusion steps (default 10).}
 
 \item{model_options}{Named object of model-specific options. Validated against
 \code{parameter_schema}; unsupported transports reject options before inference.}
@@ -116,7 +116,7 @@ preserved.
 }
 \description{
 High-level text-to-speech (TTS) wrapper that dispatches to provider-specific
-implementations (OpenAI, Replicate and local CrispASR/VoxCPM2). Returns the saved audio file path.
+implementations including local VoxCPM2 and Drama 3. Returns the saved audio file path.
 }
 \details{
 Replicate model metadata is fetched at most once per \code{gen_tts()}

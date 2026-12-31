@@ -1,10 +1,11 @@
 # Profiles govern data. Transport support is owned by executable library code;
 # an imported schema cannot introduce shell flags, routes, headers or R code.
 .gen_model_options_transport <- function(block, service, model = NULL) {
-  if (block == "gen_tts" && service == "local-native") return("voxcpm2")
+  if (block == "gen_tts" && service == "local-native") return(if (.gen_is_drama3(model)) "fish_drama3" else "voxcpm2")
+  if (block == "gen_img" && service == "openai" && !is.null(.gen_openai_image_profile(model))) return("openai_image")
   if (.gen_is_flux3(block, service, model)) return("native_image")
   if (block == "gen_img" && service == "replicate") return("replicate")
-  if (block == "gen_txt" && (service %in% c("openai", "openrouter", "qwencloud", "llamacpp", names(.GENFLOW_COMPAT_SPECS)) ||
+  if (block == "gen_txt" && (service %in% c("openai", "openrouter", "qwencloud", "llamacpp", "unsloth", names(.GENFLOW_COMPAT_SPECS)) ||
       !is.null(.genflow_get_custom_provider(service)))) return("json")
   "none"
 }
@@ -49,15 +50,26 @@
   }
   options <- args$model_options
   if (.gen_object(options) && length(options)) {
-    for (key in intersect(names(options), .gen_option_protected(contract$id)))
+    for (key in intersect(names(options), .gen_option_protected(contract$id, args$service, args$model)))
       add("parameter_schema_reserved", .gen_pointer("/args/model_options", key))
     if (contract$id == "gen_img" && length(args$replicate_input))
       add("model_options_conflict", "/args/replicate_input")
     if (isTRUE(check_capabilities) && .gen_scalar(args$service)) {
       transport <- .gen_model_options_transport(contract$id, args$service, args$model)
+      if (transport == "openai_image" && !length(errors))
+        errors <- .gen_openai_image_errors(options, .gen_openai_image_profile(args$model))
       if (transport == "native_image" && !length(errors))
         errors <- .gen_schema_errors(options, .gen_flux3_schema()$properties$model_options, "/args/model_options")
-      unsupported <- if (transport == "none") names(options) else if (transport == "voxcpm2") setdiff(names(options), "cfg") else character()
+      unsupported <- if (transport == "none") names(options) else character()
+      if (native_options) {
+        allowed <- .gen_native_tts_schema(args$model)$properties$model_options$properties
+        unsupported <- setdiff(names(options), names(allowed))
+        for (key in intersect(names(options), names(allowed))) {
+          path <- .gen_pointer("/args/model_options", key)
+          if (!any(vapply(errors, function(e) identical(e$path, path), logical(1))))
+            errors <- c(errors, .gen_schema_errors(options[[key]], allowed[[key]], path))
+        }
+      }
       if (contract$id == "gen_txt" && args$service == "openai" && .gen_scalar(args$model) &&
           !.genflow_openai_sampling(args$model, args$reasoning)) {
         unsupported <- union(unsupported, intersect(names(options), c("top_p", "logprobs", "top_logprobs")))
@@ -65,8 +77,6 @@
           unsupported <- union(unsupported, "include")
       }
       for (key in unsupported) add("model_options_unsupported", .gen_pointer("/args/model_options", key))
-      if (transport == "voxcpm2" && "cfg" %in% names(options)) errors <- c(errors,
-        .gen_schema_errors(options$cfg, list(type = "number", minimum = 0), "/args/model_options/cfg"))
     }
   }
   finish()

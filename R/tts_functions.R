@@ -1,9 +1,9 @@
 #' Generate speech audio from text
 #'
 #' High-level text-to-speech (TTS) wrapper that dispatches to provider-specific
-#' implementations (OpenAI, Replicate and local CrispASR/VoxCPM2). Returns the saved audio file path.
+#' implementations including local VoxCPM2 and Drama 3. Returns the saved audio file path.
 #'
-#' @param text Character. The text to synthesize.
+#' @param text Character. The text to synthesize. For Drama 3, mark each turn with a speaker tag such as <|speaker:0|> or <|speaker:1|>.
 #' @param add Optional character appended to `text`.
 #' @param directory Optional output directory. Defaults to the configured
 #'   Genflow output directory's `audios` subdirectory.
@@ -28,12 +28,12 @@
 #' @param spoken_disclaimer Include the engine's audible AI disclosure. Defaults
 #'   to FALSE; disabling it requires `marking_responsibility = TRUE`.
 #' @param marking_responsibility Engine attestation when disabling the spoken
-#'   disclaimer. Defaults to TRUE. Engine watermarking remains on.
-#' @param executable Optional CrispASR executable, overriding local configuration.
+#'   disclaimer. Defaults to TRUE. The CrispASR watermark setting applies only to VoxCPM2.
+#' @param executable Optional path to CrispASR for VoxCPM2 or audiocpp_cli for Drama 3.
 #' @param native_device Local accelerator: auto, cpu, vulkan, cuda or metal.
 #' @param threads Optional native CPU threads (default 4).
 #' @param seed Optional native RNG seed (0 uses VoxCPM2's default seed 42).
-#' @param steps Optional native diffusion steps (default 10).
+#' @param steps Optional VoxCPM2 diffusion steps (default 10).
 #' @param preview Logical; attempt to open audio after save if interactive.
 #' @param timeout_api Numeric; request timeout in seconds.
 #' @param persist Logical; save to the output directory. FALSE returns a
@@ -102,6 +102,12 @@ gen_tts.default <- function(
 ) {
   withCallingHandlers({
   start_time <- Sys.time()
+  # Resolve only at execution time. Offline validation must stay portable.
+  if (identical(service,"local-native") &&
+      (missing(model) || is.null(model) || identical(model,"auto") || identical(model,"gpt-4o-mini-tts"))) {
+    configured <- .tts_native_setting(NULL,"tts_native_model",.genflow_read_local_config())
+    if (nzchar(configured) && .gen_is_drama3(configured)) model <- configured
+  }
   .gen_internal_validate("gen_tts", version = 4L)
   if (!is.null(add) && nzchar(add)) text <- paste(text, add)
   requested_format <- format

@@ -638,6 +638,9 @@ test_that("local diagnostics can target one adapter without unrelated warnings",
   )
   expect_true("Native STT CLI" %in% native$component)
   expect_true("Native image · FLUX 3 Image Klein Q8" %in% native$component)
+  expect_true(all(c("Native video · Wan 2.2", "Native video · FastWan 2.2",
+                    "Native video · HunyuanVideo 1.5", "Native video · MiniMax H3 Ref2VA",
+                    "Native video · HyperFlow H3 Flash Ref2VA", "Native video · Pika H3 Flex Ref2VA") %in% native$component))
   expect_true("Vulkan" %in% native$component)
 
   ollama <- gen_local_diagnostics(
@@ -656,12 +659,16 @@ test_that("local diagnostics can target one adapter without unrelated warnings",
 test_that("authenticated local endpoint diagnostics forward bearer tokens", {
   config <- genflow:::.genflow_local_config_defaults()
   config$llamacpp_base_url <- "http://127.0.0.1:8080/v1"
+  config$unsloth_base_url <- "http://127.0.0.1:8888/v1"
   config$stt_server_base_url <-
     "http://127.0.0.1:8000/v1/audio/transcriptions"
   calls <- list()
   withr::local_envvar(c(
     LLAMACPP_API_KEY = "llama-secret",
     LLAMA_CPP_API_KEY = NA,
+    UNSLOTH_API_KEY = NA,
+    UNSLOTH_STUDIO_AUTH_TOKEN = "sk-unsloth-diag",
+    UNSLOTH_STUDIO_API_KEY = NA,
     GENFLOW_STT_API_KEY = "stt-secret"
   ))
 
@@ -683,10 +690,10 @@ test_that("authenticated local endpoint diagnostics forward bearer tokens", {
 
   result <- gen_local_diagnostics(
     config = config,
-    adapters = c("llamacpp", "local-openai")
+    adapters = c("llamacpp", "unsloth-studio", "local-openai")
   )
 
-  expect_identical(result$component, c("llama.cpp", "Local STT server"))
+  expect_identical(result$component, c("llama.cpp", "Unsloth", "Local STT server"))
   expect_identical(
     calls[["llama.cpp"]]$base_url,
     "http://127.0.0.1:8080"
@@ -694,6 +701,14 @@ test_that("authenticated local endpoint diagnostics forward bearer tokens", {
   expect_identical(
     unname(calls[["llama.cpp"]]$headers),
     "Bearer llama-secret"
+  )
+  expect_identical(
+    calls[["Unsloth"]]$base_url,
+    "http://127.0.0.1:8888"
+  )
+  expect_identical(
+    unname(calls[["Unsloth"]]$headers),
+    "Bearer sk-unsloth-diag"
   )
   expect_identical(
     unname(calls[["Local STT server"]]$headers),

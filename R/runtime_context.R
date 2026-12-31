@@ -38,7 +38,7 @@
     env <- Sys.getenv()
     out$providers <- .genflow_list_custom_provider_configs()
     custom_model_env <- vapply(out$providers, function(cfg) cfg$model_env %||% "", character(1))
-    select <- grepl("^(GENFLOW|OPENAI|OPENROUTER|ANTHROPIC|CLAUDE|GROQ|CEREBRAS|TOGETHER|SAMBANOVA|SAMBA|NEBIUS|DEEPSEEK|PERPLEXITY|FIREWORKS|DEEPINFRA|HYPERBOLIC|GEMINI|GOOGLE|ELEVENLABS|ACESTEP|OLLAMA|LLAMA_CPP|LLAMACPP)_(BASE_URL|MODEL|API_VERSION)$", names(env))
+    select <- grepl("^(GENFLOW|OPENAI|OPENROUTER|ANTHROPIC|CLAUDE|GROQ|CEREBRAS|TOGETHER|SAMBANOVA|SAMBA|NEBIUS|DEEPSEEK|PERPLEXITY|FIREWORKS|DEEPINFRA|HYPERBOLIC|GEMINI|GOOGLE|ELEVENLABS|ACESTEP|OLLAMA|LLAMA_CPP|LLAMACPP|UNSLOTH|UNSLOTH_STUDIO)_(BASE_URL|MODEL|API_VERSION)$", names(env))
     out$environment <- as.list(env[select | names(env) %in% custom_model_env])
     out$local <- gen_local_config()
     out$parameter_schemas <- .gen_parameter_records()

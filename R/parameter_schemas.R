@@ -40,14 +40,19 @@
 # profiles cannot change connection, identity, input ownership or consent.
 .gen_parameter_protected <- c("parameter_schema", "base_url", "executable", "native_engine", "native_backend",
   "plugins", "my_tools", "tools", "reference_consent", "reference_identity", "spoken_disclaimer", "marking_responsibility")
-.gen_option_protected <- function(block) unique(c(
+.gen_drama3_options <- function(block, service, model) {
+  identical(block, "gen_tts") && identical(service, "local-native") && .gen_is_drama3(model)
+}
+.gen_option_protected <- function(block, service = NULL, model = NULL) unique(c(
   names(gen_block_contracts(block)$arguments$properties), .gen_parameter_protected,
   "api_key", "api_token", "authorization", "headers", "url", "endpoint", "command", "env",
-  "messages", "input", "text", "prompt", "model", "stream", "temperature", "reasoning_effort",
+  "messages", "input", "text", "prompt", "model", "stream", "reasoning_effort",
   "num_outputs", "num_images", "n", "image", "images", "image_urls", "input_image", "input_images",
-  "max_tokens", "max_completion_tokens", "tool_choice"))
+  # Drama 3 uses these fields for acoustic frames and sampling only.
+  if (!.gen_drama3_options(block, service, model)) c("temperature", "max_tokens"),
+  "max_completion_tokens", "tool_choice"))
 
-.gen_parameter_schema_errors <- function(schema, block = NULL) {
+.gen_parameter_schema_errors <- function(schema, block = NULL, service = NULL, model = NULL) {
   checked <- gen_check_schema(schema)
   if (!checked$valid) return(checked$errors)
   errors <- list()
@@ -88,7 +93,7 @@
     options <- schema$properties$model_options
     if (!is.null(options)) {
       if (!identical(options$type, "object") || !identical(options$additionalProperties, FALSE)) add("/properties/model_options")
-      for (key in intersect(names(options$properties), .gen_option_protected(block)))
+      for (key in intersect(names(options$properties), .gen_option_protected(block, service, model)))
         add(.gen_pointer("/properties/model_options/properties", key), "parameter_schema_reserved")
     }
   }
@@ -126,7 +131,7 @@
       .gen_json_equal(entry[names(identity)], identity) &&
         isTRUE(entry$revision >= 1) && .gen_scalar(entry$revision, c("integer", "double")) && entry$revision == floor(entry$revision) &&
         .gen_scalar(entry$created_at) && setequal(names(entry), c(names(identity), "revision", "schema", "created_at")) &&
-        !length(.gen_parameter_schema_errors(entry$schema, entry$block))
+        !length(.gen_parameter_schema_errors(entry$schema, entry$block, entry$service, entry$model))
     }, error = function(e) FALSE)
     if (!isTRUE(valid)) fail()
     key <- .gen_parameter_key(entry)
@@ -171,7 +176,7 @@ gen_save_parameter_schema <- function(service, schema, model = NULL, block = NUL
   .gen_management_assert(.gen_scalar(expected_revision, c("integer", "double")) && is.finite(expected_revision) &&
     expected_revision >= 0 && expected_revision == floor(expected_revision), "expected_revision")
   .gen_parameter_portable(schema)
-  errors <- .gen_parameter_schema_errors(schema, block)
+  errors <- .gen_parameter_schema_errors(schema, block, identity$service, identity$model)
   if (length(errors)) .gen_validation_stop(errors, block)
   # Canonical JSON representation removes incidental R numeric/vector types.
   schema <- jsonlite::parse_json(jsonlite::toJSON(.gen_parameter_schema_json(schema), auto_unbox = TRUE, null = "null", digits = NA), simplifyVector = FALSE)
@@ -196,6 +201,11 @@ gen_save_parameter_schema <- function(service, schema, model = NULL, block = NUL
 
 .gen_parameter_builtin <- function(identity) {
   if (.gen_is_flux3(identity$block, identity$service, identity$model)) return(.gen_flux3_schema())
+  if (identical(identity$block, "gen_img") && identity$service == "openai")
+    return(.gen_openai_image_profile(identity$model))
+  if (.gen_drama3_options(identity$block, identity$service, identity$model))
+    return(list(type = "object", properties = .gen_adapter_schema("fish_drama3")$properties["model_options"],
+      required = list(), additionalProperties = FALSE))
   NULL
 }
 
@@ -206,8 +216,9 @@ gen_save_parameter_schema <- function(service, schema, model = NULL, block = NUL
 #' @return A snapshot containing identity, selected revisions, effective schema
 #'   and content hash. Model properties replace complete service properties;
 #'   `model_options` composes named option definitions with whole-option
-#'   replacement. Required names accumulate. Local FLUX 3 Image Klein has built-in
-#'   options even when neither layer is registered (both revisions are zero).
+#'   replacement. Required names accumulate. Supported OpenAI image models
+#'   and local FLUX 3 Image Klein and Fish Audio Drama 3 models have built-in options even when
+#'   neither layer is registered (both revisions are zero).
 #'   NULL means there is no applicable schema.
 #' @export
 gen_resolve_parameter_schema <- function(service, model = NULL, block = NULL, revisions = list(), directory = NULL) .gen_management({
@@ -246,7 +257,7 @@ gen_resolve_parameter_schema <- function(service, model = NULL, block = NULL, re
   }
   if (!any(unlist(selected) > 0) && is.null(builtin)) return(NULL)
   schema <- list(type = "object", properties = properties, required = as.list(required), additionalProperties = FALSE)
-  errors <- .gen_parameter_schema_errors(schema, block)
+  errors <- .gen_parameter_schema_errors(schema, block, identity$service, identity$model)
   if (length(errors)) .gen_validation_stop(errors, block)
   out <- c(list(schema_version = 1L), identity, list(revisions = selected, schema = schema))
   out$sha256 <- .gen_parameter_hash(out)
@@ -267,7 +278,7 @@ gen_resolve_parameter_schema <- function(service, model = NULL, block = NULL, re
       !.gen_json_equal(profile$schema, .gen_parameter_builtin(profile)))
     return(issue("parameter_schema_invalid"))
   if (!identical(profile$sha256, .gen_parameter_hash(profile[setdiff(names(profile), "sha256")]))) return(issue("parameter_schema_integrity"))
-  errors <- .gen_parameter_schema_errors(profile$schema, profile$block)
+  errors <- .gen_parameter_schema_errors(profile$schema, profile$block, profile$service, profile$model)
   if (match_identity && !.gen_json_equal(profile[c("service", "model", "block")], .gen_parameter_identity(service, model, block)))
     errors <- c(errors, issue("parameter_schema_mismatch"))
   errors

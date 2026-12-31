@@ -11,6 +11,10 @@
   .gen_contract_cache[[key]]
 }
 
+.gen_native_tts_schema <- function(model) {
+  .gen_adapter_schema(if (.gen_is_drama3(model)) "fish_drama3" else "voxcpm2-tts")
+}
+
 # Adapter restrictions are shared by validation and form projection. Schemas
 # supplied by users can narrow these limits, never enable an unsupported route.
 .gen_argument_rules <- function(contract, args, bound = character()) {
@@ -32,7 +36,7 @@
   if (block == "gen_tts") {
     if(service %in% c("gemini","openrouter","qwencloud")) fixed("speed",list(1),"invalid_combination")
     if (service == "local-native") {
-      native <- .gen_adapter_schema("voxcpm2-tts")$properties
+      native <- .gen_native_tts_schema(args$model)$properties
       for (key in names(native))
         put(key, native[[key]], "tts_native_parameter", disabled = isTRUE(native[[key]][["x-ui"]]$disabled),
           unsupported = isTRUE(native[[key]][["x-ui"]]$unsupported))
@@ -50,6 +54,11 @@
     supported <- if(block=="gen_txt") isTRUE(unname(cap$adapter_features["vision"])) else isTRUE(cap$image_references$supported)
     if (!is.null(cap) && !supported) fixed("add_img",list(NULL),"image_not_supported")
   }
+  # Retain legacy values in saved calls. These parameters do not control
+  # the synchronous OpenAI image endpoint.
+  if (block == "gen_img" && service == "openai")
+    for (key in c("temp", "steps", "model_version", "poll_interval", "replicate_input"))
+      put(key, list(), "invalid_combination", disabled = TRUE, unsupported = TRUE)
   if (.gen_is_flux3(block, service, args$model)) {
     for (key in c("model_version", "poll_interval", "replicate_input"))
       fixed(key, list(props[[key]]$default), "invalid_combination")
@@ -58,6 +67,23 @@
     for (key in c("h", "y", "steps")) put(key, native[[key]], "invalid_combination")
   }
   if (block == "gen_video" && !"model" %in% bound && .gen_scalar(args$model)) {
+    profile <- NULL
+    if (service == "local-native") {
+      fixed("poll_interval", list(props$poll_interval$default), "invalid_combination")
+      profile <- .gen_native_video_profiles[[args$model]]
+      if (!isTRUE(profile$negative)) fixed("negative_prompt", list(NULL), "invalid_combination")
+      if (isTRUE(profile$fixed_steps)) fixed("steps", list(NULL, profile$steps), "invalid_combination")
+      choices <- profile$step_choices
+      if (length(choices)) {
+        title <- if (length(choices) == 1L) sprintf("Passos de geração (%d fixos)", profile$steps)
+                 else sprintf("Passos de geração (padrão %d)", profile$steps)
+        put("steps", list(enum = c(list(NULL), as.list(choices)), default = profile$steps,
+                          minimum = min(choices), maximum = max(choices), title = title),
+            "invalid_combination", disabled = length(choices) == 1L)
+      }
+    } else {
+      for (key in c("steps", "seed", "negative_prompt")) fixed(key, list(NULL), "invalid_combination")
+    }
     routes <- Filter(function(r) identical(r$operation,"video.generate") && !is.null(r$transport), gen_model_routes(service,args$model))
     if (length(routes)) {
       supported_inputs <- unique(unlist(lapply(routes,`[[`,"inputs"),use.names=FALSE))
@@ -65,14 +91,27 @@
         if (!key %in% supported_inputs) fixed(key,list(NULL),"unsupported_model_inputs")
       collect <- function(keys) unique(unlist(lapply(routes,function(r) unlist(r$limits[keys],use.names=FALSE)),use.names=FALSE))
       res <- tolower(as.character(collect(c("resolutions","supported_resolutions"))))
-      res <- intersect(res,c("360p","480p","720p","1080p","4k"))
-      if (length(res)) put("resolution",list(enum=c(list(NULL),as.list(res))),"invalid_combination")
+      res <- intersect(res,unlist(props$resolution$enum,use.names=FALSE))
+      # Old H3 drafts can explicitly request an engine preview. A frozen
+      # catalog from 0.0.61 must never re-enable the removed 720p crop.
+      preview <- .gen_scalar(args$resolution) && args$resolution %in% profile$previews
+      if (!is.null(profile$canvases)) res <- intersect(res, profile$resolutions)
+      if (preview) res <- union(res, args$resolution)
+      if (!is.null(profile$canvases) && identical(args$resolution, "720p"))
+        put("resolution", list(enum = c(list(NULL),as.list(res))), "video_h3_720p")
+      else if (length(res)) put("resolution",list(enum=c(list(NULL),as.list(res))),"invalid_combination")
       else fixed("resolution",list(NULL),"invalid_combination")
-      ratios <- intersect(as.character(collect(c("aspect_ratios","supported_aspect_ratios"))),c("16:9","9:16","1:1","4:3","3:4","21:9"))
+      ratios <- intersect(as.character(collect(c("aspect_ratios","supported_aspect_ratios"))),
+                          unlist(props$aspect_ratio$enum,use.names=FALSE))
+      if (preview) ratios <- intersect(ratios, c("16:9","9:16","1:1","4:3","3:4"))
       if (length(ratios)) put("aspect_ratio",list(enum=c(list(NULL),as.list(ratios))),"invalid_combination")
       else fixed("aspect_ratio",list(NULL),"invalid_combination")
       durs <- suppressWarnings(as.integer(collect(c("durations","supported_durations"))))
       durs <- durs[!is.na(durs) & durs >= 2L]
+      if (!is.null(profile$canvases) && .gen_scalar(args$resolution) &&
+          args$resolution %in% c("360p","480p") && is.numeric(args$duration_seconds) &&
+          length(args$duration_seconds) == 1L && args$duration_seconds %in% 2:4)
+        durs <- c(durs, args$duration_seconds)
       if (length(durs)) put("duration_seconds",list(minimum=min(durs),maximum=max(durs)),"invalid_combination")
       else fixed("duration_seconds",list(NULL),"invalid_combination")
     }
@@ -86,7 +125,7 @@
         put("temp", list(), "openai_temperature_unsupported", disabled = TRUE, unsupported = TRUE)
     }
     if (service != "openai") fixed("max_output_tokens", list(NULL), "invalid_combination", "only_openai_tokens")
-    if (!service %in% c("ollama", "llamacpp")) fixed("base_url", list(NULL), "invalid_combination", "only_local_base_url")
+    if (!service %in% c("ollama", "llamacpp", "unsloth")) fixed("base_url", list(NULL), "invalid_combination", "only_local_base_url")
   }
   if (block %in% c("gen_music", "gen_sfx")) {
     if (service == "elevenlabs") {
@@ -203,7 +242,7 @@ gen_block_configuration <- function(block, service, model = NULL, version = NULL
     checked$args$service, checked$args$model, block, TRUE)), error = function(e) FALSE)
   schema <- contract$arguments
   if (block == "gen_tts" && identical(checked$args$service, "local-native"))
-    schema[["x-ui"]]$help <- .gen_adapter_schema("voxcpm2-tts")$description
+    schema[["x-ui"]]$help <- .gen_native_tts_schema(checked$args$model)$description
   rules <- .gen_argument_rules(contract, checked$args, unlist(checked$pending))
   for (key in names(rules)) {
     schema$properties[[key]] <- .gen_form_property(schema$properties[[key]], rules[[key]]$schema)
@@ -213,9 +252,16 @@ gen_block_configuration <- function(block, service, model = NULL, version = NULL
       schema$properties[[key]][["x-ui"]]$reason <- gen_error_message(rules[[key]]$message)
     }
   }
-  # Project built-in options even when the editor has not pinned a profile.
-  projection <- if (usable_profile) profile$schema else if (is.null(profile) &&
-      .gen_is_flux3(block, checked$args$service, checked$args$model)) .gen_flux3_schema()
+  if (block == "gen_video" && identical(checked$args$service, "local-native") && .gen_scalar(checked$args$model)) {
+    video <- .gen_native_video_profiles[[checked$args$model]]
+    if (!is.null(video$canvases)) schema <- .gen_h3_controls(schema, video, checked$args)
+  }
+  # The adapter can describe its own fields without resolving or pinning a
+  # profile. Never return a partial snapshot as a reusable parameter_schema.
+  projection <- if (usable_profile) profile$schema else if (is.null(profile) && block == "gen_img") {
+    if (identical(checked$args$service, "openai")) .gen_openai_image_profile(checked$args$model)
+    else if (.gen_is_flux3(block, checked$args$service, checked$args$model)) .gen_flux3_schema()
+  }
   if (!is.null(projection)) {
     for (key in intersect(names(props), names(projection$properties)))
       schema$properties[[key]] <- .gen_form_property(schema$properties[[key]], projection$properties[[key]])
@@ -226,13 +272,14 @@ gen_block_configuration <- function(block, service, model = NULL, version = NULL
     options[["x-ui"]]$hidden <- FALSE
     transport <- if (.gen_scalar(checked$args$service)) .gen_model_options_transport(block, checked$args$service, checked$args$model) else "none"
     if (transport == "none" || !is.null(profile) && !usable_profile ||
-        transport != "voxcpm2" && is.null(projection$properties$model_options)) {
+        !transport %in% c("voxcpm2", "fish_drama3") && is.null(projection$properties$model_options)) {
       if (transport == "none") options[["x-ui"]]$unsupported <- TRUE
       options[["x-ui"]]$disabled <- TRUE
       options[["x-ui"]]$reason <- gen_error_message(if (transport == "none") "model_options_unsupported" else "parameter_schema_required")
-    } else if (transport == "voxcpm2") for (key in names(options$properties)) {
-      if (key == "cfg") options$properties[[key]] <- .gen_form_property(options$properties[[key]], list(type = "number", minimum = 0))
-      else options$properties[[key]][["x-ui"]] <- list(disabled = TRUE, unsupported = TRUE, reason = gen_error_message("model_options_unsupported"))
+    } else if (transport %in% c("voxcpm2", "fish_drama3")) {
+      supported <- names(rules$model_options$schema$properties)
+      for (key in setdiff(names(options$properties), supported))
+        options$properties[[key]][["x-ui"]] <- list(disabled = TRUE, unsupported = TRUE, reason = gen_error_message("model_options_unsupported"))
     }
     schema$properties$model_options <- options
   }

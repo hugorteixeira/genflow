@@ -79,6 +79,11 @@
         "type": "boolean",
         "default": true,
         "title": "Incluir legendas no vídeo"
+      },
+      "normalize_audio": {
+        "type": "boolean",
+        "default": false,
+        "title": "Normalizar áudio para narração (−16 LUFS)"
       }
     },
     "required": [],

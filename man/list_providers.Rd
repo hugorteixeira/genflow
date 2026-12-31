@@ -14,7 +14,9 @@ list_providers(include_builtin = TRUE, include_custom = TRUE)
 \value{
 Data frame with provider metadata. \code{catalog_update} indicates whether
 \code{\link[=gen_update_models]{gen_update_models()}} has a catalog adapter for that provider; it does not
-assert endpoint reachability or the presence of credentials.
+assert endpoint reachability or the presence of credentials. \code{has_icon} and
+\code{icon_sha256} report availability and content digest of the canonical SVG
+icon returned by \code{\link[=gen_provider_icon]{gen_provider_icon()}}.
 }
 \description{
 List built-in and custom providers

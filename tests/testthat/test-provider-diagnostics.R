@@ -50,7 +50,7 @@ test_that("HTTP status, structured codes and execution stage determine the diagn
 })
 
 for (service in c("openai","openrouter","anthropic","gemini","groq","cerebras","together","sambanova",
-                  "nebius","deepseek","perplexity","fireworks","deepinfra","hyperbolic","hf","ollama","llamacpp")) local({
+                  "nebius","deepseek","perplexity","fireworks","deepinfra","hyperbolic","hf","ollama","llamacpp","unsloth")) local({
   id <- service
   test_that(paste("text adapter preserves exhausted-credit code:",id), {
     pd_setup(); calls <- 0L
@@ -102,7 +102,7 @@ test_that("sound adapters retain structured account failures without resubmittin
   result<-pd_capture(gen_music("fixture",service="elevenlabs",persist=FALSE))
   pd_assert(result$error,"provider_credit_exhausted");expect_identical(calls,1L)
 })
-for (service in c("openai","openrouter","anthropic","gemini","groq","fal","replicate","hf","ollama","llamacpp")) local({
+for (service in c("openai","openrouter","anthropic","gemini","groq","fal","replicate","hf","ollama","llamacpp","unsloth")) local({
   id<-service
   test_that(paste("catalog adapter preserves authentication failure and its prior file:",id), {
     root<-pd_setup();path<-file.path(root,paste0(id,".csv"));writeLines("previous-catalog",path)

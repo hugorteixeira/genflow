@@ -1453,10 +1453,160 @@
   invisible(output_df)
 }
 
+#' Update Unsloth local models list (internal)
+#'
+#' Connects to a local Unsloth Studio server, retrieves models from candidate
+#' model endpoints (`/v1/models` and `/models`) and saves a normalized CSV file
+#' named `unsloth.csv`.
+#'
+#' @param directory Character path where the CSV will be saved.
+#' @param verbose Logical flag to print progress messages.
+#' @return Invisibly returns a data frame with the processed models.
+#' @keywords internal
+#' @noRd
+.update_models_unsloth <- function(directory = NULL, verbose = TRUE) {
+  base_urls <- .unsloth_base_url_candidates()
+  api_key <- .unsloth_api_key()
+  model_paths <- c("/v1/models", "/models")
+
+  header_args <- list("Content-Type" = "application/json")
+  if (nzchar(api_key)) {
+    header_args[["Authorization"]] <- paste("Bearer", api_key)
+  }
+  headers <- do.call(httr::add_headers, header_args)
+
+  parsed_content <- NULL
+  api_url_used <- ""
+  response_try <- NULL
+  for (base_url in base_urls) {
+    for (model_path in model_paths) {
+      api_url <- paste0(base_url, model_path)
+      if (verbose) message("Connecting to the Unsloth API at ", api_url, " ...")
+      response_try <- tryCatch(
+        {
+          httr::GET(url = api_url, headers, httr::timeout(30))
+        },
+        error = function(e) NULL
+      )
+      if (is.null(response_try)) next
+      if (httr::status_code(response_try) %in% c(404L, 405L)) next
+      .gen_provider_check(response_try, expected = 200L, stage = "management")
+
+      parsed_try <- tryCatch(
+        {
+          raw_content <- httr::content(response_try, "raw")
+          jsonlite::fromJSON(rawToChar(raw_content), simplifyVector = TRUE)
+        },
+        error = function(e) NULL
+      )
+      if (is.null(parsed_try) || !is.list(parsed_try)) {
+        next
+      }
+
+      parsed_content <- parsed_try
+      api_url_used <- api_url
+      break
+    }
+    if (!is.null(parsed_content)) {
+      break
+    }
+  }
+
+  if (is.null(parsed_content)) {
+    if (!is.null(response_try)) .gen_provider_check(response_try, expected = 200L, stage = "management")
+    .gen_stop("provider_response_invalid", stage = "management", outcome = "failed")
+  }
+
+  if (verbose) message("Processing JSON response from ", api_url_used, " ...")
+
+  models <- parsed_content$data %||% parsed_content$models
+  if (is.null(models)) {
+    if (verbose) message("No Unsloth models were returned by candidate model endpoints.")
+    models <- data.frame(id = character(), stringsAsFactors = FALSE)
+  }
+
+  extract_rows <- function(models_obj) {
+    if (is.data.frame(models_obj)) {
+      if (nrow(models_obj) == 0) return(list())
+      return(split(models_obj, seq_len(nrow(models_obj))))
+    }
+    if (is.list(models_obj) && length(models_obj) > 0) {
+      return(models_obj)
+    }
+    list()
+  }
+  model_rows <- extract_rows(models)
+
+  if (length(model_rows) == 0) {
+    output_df <- tibble::tibble(
+      service = character(),
+      model = character(),
+      type = character(),
+      pricing = character(),
+      description = character()
+    )
+  } else {
+    output_df <- purrr::map_df(seq_along(model_rows), function(i) {
+      model_info <- model_rows[[i]]
+      if (is.data.frame(model_info)) {
+        model_info <- as.list(model_info[1, , drop = FALSE])
+      }
+      if (!is.list(model_info)) {
+        model_info <- list()
+      }
+
+      model_name <- as.character(model_info$id %||% model_info$model %||% model_info$name %||% paste0("unknown_", i))
+      model_name <- trimws(model_name[1] %||% "")
+      if (!nzchar(model_name)) {
+        model_name <- paste0("unknown_", i)
+      }
+
+      features <- .gen_discovered_features(model_info, "unsloth")
+      owner <- as.character(model_info$owned_by %||% model_info$owner %||% "")
+      created <- model_info$created %||% NA
+      created_txt <- ""
+      if (!is.null(created) && length(created) == 1 && is.finite(suppressWarnings(as.numeric(created)))) {
+        created_txt <- format(as.POSIXct(as.numeric(created), origin = "1970-01-01", tz = "UTC"), "%Y-%m-%d")
+      }
+
+      desc_parts <- c(
+        if (nzchar(owner[1] %||% "")) paste0("owner=", owner[1]) else NULL,
+        if (nzchar(created_txt)) paste0("created=", created_txt) else NULL
+      )
+      desc <- paste(desc_parts, collapse = "; ")
+
+      tibble::tibble(
+        service = "unsloth",
+        model = model_name,
+        type = if ("embedding" %in% features) "Embedding" else if ("nonchat" %in% features) "Unknown" else "Chat",
+        features = paste(features, collapse = "|"),
+        pricing = sprintf('"%s"', ""),
+        description = sprintf('"%s"', gsub('"', "'", desc, fixed = TRUE))
+      )
+    })
+  }
+
+  if (!dir.exists(directory)) {
+    if (verbose) message("Creating directory: ", directory)
+    dir.create(directory, recursive = TRUE, showWarnings = FALSE)
+    if (!dir.exists(directory)) stop("Failed to create directory: ", directory)
+  }
+
+  file_path <- file.path(directory, "unsloth.csv")
+  if (verbose) message("\nSaving ", nrow(output_df), " Unsloth models to: ", file_path)
+  tryCatch({
+    write.table(output_df, file = file_path, sep = ",", quote = FALSE,
+                row.names = FALSE, col.names = TRUE, na = "", fileEncoding = "UTF-8")
+  }, error = function(e) stop("Error saving CSV '", file_path, "' with write.table: ", conditionMessage(e)))
+
+  if (verbose) message("File 'unsloth.csv' updated successfully.")
+  invisible(output_df)
+}
+
 #' Update the downloaded native model catalog (internal)
 #'
-#' Includes speech models from the CrispASR cache and installed sound and image
-#' profiles. Catalog IDs are portable filenames or profile names.
+#' Includes speech models from the CrispASR cache and installed sound, image
+#' and video profiles. Catalog IDs are portable filenames or profile names.
 #'
 #' @param directory Character path where `local-native.csv` will be saved.
 #' @param verbose Logical flag to print progress.
@@ -1544,7 +1694,7 @@
       source <- scalar_text(inventory$source_url[[index]])
       paste(
         c(
-          "engine=crispasr",
+          if (.gen_drama3_gguf(inventory$path[[index]])) "engine=audio.cpp" else "engine=crispasr",
           if (nzchar(quant)) paste0("quant=", quant),
           if (nzchar(size)) paste0("size=", size),
           if (nzchar(source)) paste0("source=", source)
@@ -1576,7 +1726,8 @@
 
   file_path <- file.path(directory, "local-native.csv")
   output_df <- rbind(output_df, .gen_native_sound_catalog(installed_only = TRUE),
-                     .gen_native_image_catalog(installed_only = TRUE))
+                     .gen_native_image_catalog(installed_only = TRUE),
+                     .gen_native_video_catalog(installed_only = TRUE))
   tryCatch(
     utils::write.table(
       output_df,
@@ -1844,7 +1995,8 @@
 #'        Otherwise one of the built-ins ("openrouter", "openai", "anthropic",
 #'        "groq", "cerebras", "together", "sambanova", "nebius", "deepseek",
 #'        "perplexity", "fireworks", "deepinfra", "hyperbolic", "gemini",
-#'        "fal", "replicate", "hf", "ollama", "llamacpp", "local-native") or
+#'        "fal", "replicate", "hf", "ollama", "llamacpp", "unsloth",
+#'        "local-native") or
 #'        a custom provider id
 #'        configured with [set_provider_openai_compat()].
 #' @param directory Character path where CSVs will be saved. Defaults to working dir.

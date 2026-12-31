@@ -38,7 +38,9 @@
 #' @param model_options Named object of model-specific options. Validated against
 #'   `parameter_schema`; unsupported transports reject options before inference.
 #' @param parameter_schema Portable snapshot from [gen_resolve_parameter_schema()].
-#'   Nonempty options without a snapshot resolve the current registered schema.
+#'   Nonempty options without a snapshot resolve the current schema. For GPT
+#'   Image 2.6 Sunburst, use `model_options = list(quality = "xhigh", complexity = "high")`
+#'   and `y = 2048L, h = 1152L` for a widescreen raster image.
 #' @param ... Reserved for S3 methods.
 #'
 #' @return Invisibly returns a list with fields such as `response_value` (saved file path
@@ -94,7 +96,7 @@ gen_img.default <- function(
     if (length(references) || service %in% c("openai","fal","openrouter","gemini","qwencloud")) common$references <- references
     if (service %in% c("fal","replicate")) common <- c(common,list(poll_interval=poll_interval,max_poll_seconds=max_poll_seconds))
     if (service == "replicate") common <- c(common,list(model_version=model_version,replicate_input=replicate_input))
-    if (service == "local-native" && length(model_options)) common$model_options <- model_options
+    if (service %in% c("openai", "local-native") && length(model_options)) common$model_options <- model_options
     adapter <- if (service == "local-native") .gen_img_native else if (service %in% c("gemini","openrouter")) {
       common$service <- service
       .gen_img_media
@@ -433,6 +435,7 @@ gen_img.genflow_agent <- function(prompt, ...) {
                             label_sanitized,
                             request = .gen_img_openai_request,
                             references = list(),
+                            model_options = list(),
                             budget = .gen_image_budget(600)) {
   openai_key <- Sys.getenv("OPENAI_API_KEY")
   if (!nzchar(openai_key)) .gen_stop("missing_credential", params=list(credential="OPENAI_API_KEY"),stage="preflight")
@@ -445,6 +448,13 @@ gen_img.genflow_agent <- function(prompt, ...) {
     size = size_str
   )
 
+  if (length(model_options)) {
+    profile <- .gen_openai_image_profile(model)
+    if (is.null(profile)) .gen_stop("model_options_unsupported",stage="preflight")
+    issues <- .gen_openai_image_errors(model_options,profile)
+    if (length(issues)) .gen_validation_stop(issues,"gen_img")
+    body <- .gen_model_payload(body,model_options)
+  }
   url_api <- paste0("https://api.openai.com/v1/images/",if (length(references)) "edits" else "generations")
   if (length(references)) body$images <- lapply(references,function(uri) list(image_url=uri))
   response <- request(
@@ -480,6 +490,10 @@ gen_img.genflow_agent <- function(prompt, ...) {
 #' @keywords internal
 #' @noRd
 .gen_img_openai_size <- function(model, width, height) {
+  if (!is.null(.gen_openai_image_profile(model))) {
+    if (!.gen_openai_image_size_ok(width,height)) .gen_stop("image_openai_dimensions",stage="preflight")
+    return(sprintf("%dx%d",width,height))
+  }
   model_id <- tolower(trimws(as.character(model)[1]))
   candidates <- if (grepl("^(gpt-image-|chatgpt-image-)", model_id)) {
     data.frame(

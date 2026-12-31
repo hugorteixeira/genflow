@@ -16,7 +16,8 @@ gen_update_models(
 Otherwise one of the built-ins ("openrouter", "openai", "anthropic",
 "groq", "cerebras", "together", "sambanova", "nebius", "deepseek",
 "perplexity", "fireworks", "deepinfra", "hyperbolic", "gemini",
-"fal", "replicate", "hf", "ollama", "llamacpp", "local-native") or
+"fal", "replicate", "hf", "ollama", "llamacpp", "unsloth",
+"local-native") or
 a custom provider id
 configured with \code{\link[=set_provider_openai_compat]{set_provider_openai_compat()}}.}
 

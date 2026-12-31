@@ -356,3 +356,125 @@ test_that("explicit local base URL reaches the selected adapter", {
   expect_identical(result$status_api, "SUCCESS")
   expect_identical(received_base_url, "http://127.0.0.1:22434/")
 })
+
+test_that("unsloth local adapter resolves config, bearer token, reasoning, and catalog", {
+  config <- genflow:::.genflow_local_config_defaults()
+  config$unsloth_base_url <- "http://127.0.0.1:8888/v1"
+  config$unsloth_model <- "unsloth/gemma-3-27b-it-GGUF"
+
+  withr::local_envvar(c(
+    UNSLOTH_BASE_URL = NA,
+    UNSLOTH_STUDIO_BASE_URL = NA,
+    UNSLOTH_MODEL = NA,
+    UNSLOTH_STUDIO_MODEL = NA,
+    UNSLOTH_API_KEY = NA,
+    UNSLOTH_STUDIO_AUTH_TOKEN = "sk-unsloth-test",
+    UNSLOTH_STUDIO_API_KEY = NA
+  ))
+
+  expect_identical(
+    genflow:::.unsloth_base_url(config = config),
+    "http://127.0.0.1:8888"
+  )
+  expect_identical(
+    genflow:::.unsloth_api_key(),
+    "sk-unsloth-test"
+  )
+  expect_identical(
+    genflow:::.unsloth_resolve_model(NULL, config = config),
+    "unsloth/gemma-3-27b-it-GGUF"
+  )
+
+  captured <- list()
+  testthat::local_mocked_bindings(
+    POST = function(url, config = NULL, ..., body = NULL) {
+      dots <- list(...)
+      hdrs <- NULL
+      for (item in c(list(config), dots)) {
+        if (inherits(item, "request") && !is.null(item$headers)) {
+          hdrs <- item$headers
+          break
+        }
+      }
+      captured <<- list(
+        url = url,
+        headers = hdrs,
+        body = jsonlite::fromJSON(as.character(body), simplifyVector = FALSE)
+      )
+      structure(
+        list(
+          status_code = 200L,
+          headers = list(`content-type` = "application/json"),
+          content = charToRaw(jsonlite::toJSON(
+            list(
+              id = "chatcmpl-unsloth",
+              model = "unsloth/gemma-3-27b-it-GGUF",
+              choices = list(list(
+                index = 0L,
+                message = list(role = "assistant", content = "Hello from Unsloth"),
+                finish_reason = "stop"
+              ))
+            ),
+            auto_unbox = TRUE
+          )),
+          url = url
+        ),
+        class = "response"
+      )
+    },
+    .package = "httr"
+  )
+
+  result <- gen_txt(
+    "Say hello",
+    service = "unsloth-studio",
+    model = "unsloth/gemma-3-27b-it-GGUF",
+    reasoning = "medium",
+    base_url = "http://127.0.0.1:8888/v1/",
+    null_repeat = FALSE,
+    persist = FALSE,
+    directory = tempdir()
+  )
+
+  expect_identical(result$status_api, "SUCCESS")
+  expect_identical(result$service, "unsloth")
+  expect_identical(result$response_value, "Hello from Unsloth")
+  expect_identical(captured$url, "http://127.0.0.1:8888/v1/chat/completions")
+  expect_identical(unname(captured$headers["Authorization"]), "Bearer sk-unsloth-test")
+  expect_identical(captured$body$reasoning_effort, "medium")
+  expect_identical(captured$body$stream, FALSE)
+
+  # Catalog refresh writes unsloth.csv
+  cat_dir <- tempfile("genflow-unsloth-cat-")
+  dir.create(cat_dir)
+  on.exit(unlink(cat_dir, recursive = TRUE), add = TRUE)
+  testthat::local_mocked_bindings(
+    GET = function(url, ...) {
+      structure(
+        list(
+          status_code = 200L,
+          headers = list(`content-type` = "application/json"),
+          content = charToRaw(jsonlite::toJSON(
+            list(
+              object = "list",
+              data = list(list(
+                id = "unsloth/Qwen3-30B-A3B-GGUF",
+                object = "model",
+                owned_by = "unsloth"
+              ))
+            ),
+            auto_unbox = TRUE
+          )),
+          url = url
+        ),
+        class = "response"
+      )
+    },
+    .package = "httr"
+  )
+
+  gen_update_models(provider = "unsloth", directory = cat_dir, verbose = FALSE, fail_on_error = TRUE)
+  expect_true(file.exists(file.path(cat_dir, "unsloth.csv")))
+  choices <- gen_model_choices("unsloth", "text.generate", directory = cat_dir)
+  expect_true("unsloth/Qwen3-30B-A3B-GGUF" %in% choices$model)
+})

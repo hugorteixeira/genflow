@@ -40,7 +40,7 @@ test_that("OpenAI edits preserve reference order and accept all supported output
     expect_identical(result$image$format,format)
     expect_identical(result$dimensoes,"32x24")
     expect_equal(result$image$width,32)
-    expect_identical(result$image$sent_size,"1536x1024")
+    expect_identical(result$image$sent_size,"1920x1072")
     expect_identical(readBin(result$response_value,"raw",1e6),.image_fixture(format))
     unlink(result$response_value)
   }

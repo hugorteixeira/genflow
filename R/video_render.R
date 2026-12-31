@@ -65,6 +65,14 @@
   parts
 }
 
+.gen_render_audio_delay <- function(start_ms) {
+  if (start_ms <= 0) return(character())
+  # With atempo, adelay may emit the initial silence with no timestamp.
+  # Count *all* samples, including that silence, before atrim/amix can drop it.
+  ms <- as.integer(round(start_ms))
+  c(sprintf("adelay=%d|%d", ms, ms), "asetpts=N/SR/TB")
+}
+
 .gen_render_audio_gain <- function(e) {
   vol <- max(0, min(1, as.double(e$volume %||% 100) / 100))
   dur_s <- as.double(e$duration_ms) / 1000
@@ -478,6 +486,26 @@
   paste(c(header, events), collapse = "\n")
 }
 
+.gen_image_motions <- c("push_in", "pull_out", "pan_left", "pan_right")
+
+# The viewport stays inside the fitted image, including for portrait stills.
+# Generate all frames from the first frame, scaling the source just once.
+.gen_render_motion <- function(motion, idx, path, w, h, fps, seconds, start, label, probe) {
+  if (!.gen_scalar(motion) || !motion %in% .gen_image_motions) .gen_stop("scene_document")
+  meta <- probe(path, "image")
+  fit <- min(w / meta$width, h / meta$height)
+  dims <- pmax(2L, as.integer(round(c(meta$width, meta$height) * fit)))
+  count <- max(1L, ceiling(seconds * fps))
+  progress <- sprintf("(0.5-0.5*cos(PI*on/%d))", max(1L,count-1L))
+  zoom <- switch(motion, push_in = paste0("1+0.08*",progress),
+                 pull_out = paste0("1.08-0.08*",progress), "1.08")
+  center <- switch(motion, pan_right = progress, pan_left = paste0("(1-",progress,")"), "0.5")
+  sprintf(paste0("[%d:v]trim=end_frame=1,scale=%d:%d,format=yuva444p,",
+    "zoompan=z='%s':x='(iw-iw/zoom)*%s':y='(ih-ih/zoom)/2':d=%d:s=%dx%d:fps=%d,",
+    "setpts=PTS-STARTPTS+%.6f/TB,setsar=1,format=rgba[%s]"),
+    idx, min(4096L,2L*dims[1]),min(4096L,2L*dims[2]),zoom,center,count,dims[1],dims[2],fps,start,label)
+}
+
 .gen_render_part <- function(part, width, height, fps, resolve_asset, probe_cache, scratch, index, budget) {
   dur_ms <- .gen_render_part_ms(part)
   dur_s <- dur_ms / 1000
@@ -536,13 +564,17 @@
             "asetpts=PTS-STARTPTS",
             .gen_render_atempo(speed),
             .gen_render_audio_gain(e),
-            if (start_ms > 0) sprintf("adelay=%d|%d", as.integer(round(start_ms)), as.integer(round(start_ms))),
+            .gen_render_audio_delay(start_ms),
             sprintf("atrim=0:%.6f", dur_s),
             sprintf("apad=whole_dur=%.6f", dur_s)
           )
           a_filters <- c(a_filters, paste0("[", idx, ":a]", paste(chain, collapse = ","), "[", al, "]"))
           a_labels <- c(a_labels, al)
         }
+      } else if (!is.null(e$image_motion)) {
+        inputs <- c(inputs, "-i", media_path)
+        v_filters <- c(v_filters,.gen_render_motion(e$image_motion,idx,media_path,box_w,height,
+                                                   fps,layer_s,start_s,scaled,probe_cache))
       } else {
         inputs <- c(inputs, "-loop", "1", "-framerate", as.character(fps), "-t", sprintf("%.6f", layer_s), "-i", media_path)
         v_filters <- c(v_filters, sprintf(
@@ -567,7 +599,7 @@
         "asetpts=PTS-STARTPTS",
         .gen_render_atempo(speed),
         .gen_render_audio_gain(e),
-        if (start_ms > 0) sprintf("adelay=%d|%d", as.integer(round(start_ms)), as.integer(round(start_ms))),
+        .gen_render_audio_delay(start_ms),
         sprintf("atrim=0:%.6f", dur_s),
         sprintf("apad=whole_dur=%.6f", dur_s)
       )
@@ -664,13 +696,17 @@
             "asetpts=PTS-STARTPTS",
             .gen_render_atempo(speed),
             .gen_render_audio_gain(e),
-            if (start_ms > 0) sprintf("adelay=%d|%d", as.integer(round(start_ms)), as.integer(round(start_ms))),
+            .gen_render_audio_delay(start_ms),
             sprintf("atrim=0:%.6f", dur_s),
             sprintf("apad=whole_dur=%.6f", dur_s)
           )
           a_filters <- c(a_filters, paste0("[", idx, ":a]", paste(chain, collapse = ","), "[", al, "]"))
           a_labels <- c(a_labels, al)
         }
+      } else if (!is.null(e$image_motion)) {
+        inputs <- c(inputs, "-i", media_path)
+        v_filters <- c(v_filters,.gen_render_motion(e$image_motion,idx,media_path,box_w,height,
+                                                   fps,vis_dur_s,start_s,scaled,probe_cache))
       } else {
         inputs <- c(inputs, "-loop", "1", "-framerate", as.character(fps), "-t", sprintf("%.6f", vis_dur_s), "-i", media_path)
         v_filters <- c(v_filters, sprintf(
@@ -695,7 +731,7 @@
         "asetpts=PTS-STARTPTS",
         .gen_render_atempo(speed),
         .gen_render_audio_gain(e),
-        if (start_ms > 0) sprintf("adelay=%d|%d", as.integer(round(start_ms)), as.integer(round(start_ms))),
+        .gen_render_audio_delay(start_ms),
         sprintf("atrim=0:%.6f", dur_s),
         sprintf("apad=whole_dur=%.6f", dur_s)
       )
@@ -744,6 +780,9 @@
 #' Renders an ordered list of `genflow-composition` scene documents (images,
 #' videos, voices, music, sound effects, trims, speeds, audio fades, text
 #' overlays and burned-in subtitles) into one playable video using FFmpeg.
+#' Image and character layers can specify `image_motion` as `push_in`,
+#' `pull_out`, `pan_left` or `pan_right`. Omit it for a static frame.
+#' The camera moves over the layer's duration, cropping up to an 8% zoom.
 #'
 #' @param scenes A `genflow-composition` list, a list of composition documents,
 #'   or a character vector of JSON file paths.
@@ -756,12 +795,15 @@
 #' @param fps Output frame rate (`24`, `25`, `30`, or `60`).
 #' @param quality Encoding quality preset (`"draft"`, `"standard"`, or `"high"`).
 #' @param burn_subtitles Whether to burn scene subtitle tracks into the video.
+#' @param normalize_audio Whether to normalize the final stereo mix for speech
+#'   (target -16 LUFS, true peak limit -1.5 dBTP). Defaults to no processing.
 #' @inheritParams gen_video_compose
 #' @return A common Genflow video result pointing to the rendered video file.
 #' @export
 gen_video_render <- function(scenes, assets = list(), format = "mp4", resolution = "scene",
                              fps = 24L, quality = "standard", burn_subtitles = TRUE,
-                             directory = NULL, label = NULL, persist = TRUE, timeout = 600) {
+                             directory = NULL, label = NULL, persist = TRUE, timeout = 600,
+                             normalize_audio = FALSE) {
   format <- tolower(as.character(format)[1L])
   if (!.gen_scalar(format) || !format %in% c("mp4", "mkv", "webm", "mov")) {
     stop("Unsupported video format; choose mp4, mkv, webm or mov.", call. = FALSE)
@@ -778,6 +820,9 @@ gen_video_render <- function(scenes, assets = list(), format = "mp4", resolution
   }
   if (!is.logical(burn_subtitles) || length(burn_subtitles) != 1L || is.na(burn_subtitles)) {
     stop("burn_subtitles must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is.logical(normalize_audio) || length(normalize_audio) != 1L || is.na(normalize_audio)) {
+    stop("normalize_audio must be TRUE or FALSE.", call. = FALSE)
   }
 
   if (is.character(scenes)) {
@@ -805,7 +850,7 @@ gen_video_render <- function(scenes, assets = list(), format = "mp4", resolution
   if (total_ms > 3600 * 1000) stop("Total rendered video duration is limited to one hour.", call. = FALSE)
 
   .gen_sound_tools()
-  budget <- .gen_image_budget(timeout)
+  budget <- .gen_video_budget(timeout)
   dims <- .gen_render_dimensions(resolution, scenes[[1L]])
   width <- dims[[1L]]
   height <- dims[[2L]]
@@ -843,7 +888,11 @@ gen_video_render <- function(scenes, assets = list(), format = "mp4", resolution
     }
     scene_els <- doc$elements %||% list()
     if (length(scene_els) && length(scene_segs)) {
-      scene_segs <- .gen_render_scene_tracks(scene_segs, scene_els, scene_dur_ms, width, height, fps, resolve_asset, probe_cache, scratch, si, budget)
+      merged <- .gen_render_scene_tracks(scene_segs, scene_els, scene_dur_ms, width, height, fps, resolve_asset, probe_cache, scratch, si, budget)
+      # Only the merged scene is read by the final concat. Drop the private
+      # intermediate segments now instead of keeping two copies of the film.
+      if (!identical(merged, scene_segs)) unlink(file.path(scratch, scene_segs))
+      scene_segs <- merged
     }
     segment_names <- c(segment_names, scene_segs)
   }
@@ -863,6 +912,7 @@ gen_video_render <- function(scenes, assets = list(), format = "mp4", resolution
   .gen_video_ffmpeg(c(
     "-f", "concat", "-safe", "1", "-i", "concat.txt",
     vf_args,
+    if (normalize_audio) c("-af", "loudnorm=I=-16:TP=-1.5:LRA=11"),
     .gen_render_encode_args(format, quality),
     out_name
   ), budget, wd = scratch)

@@ -25,6 +25,7 @@ set_provider_openai_compat(
   reasoning_field = NULL,
   plugins_field = NULL,
   max_tokens = NULL,
+  icon = NULL,
   overwrite = TRUE
 )
 }
@@ -68,6 +69,9 @@ set_provider_openai_compat(
 \item{plugins_field}{Optional payload field for plugins/extensions.}
 
 \item{max_tokens}{Optional max tokens sent as \code{max_tokens}.}
+
+\item{icon}{Optional canonical icon reference: a built-in provider id (e.g.
+\code{"local-openai"}) or path to a validated monochrome \code{.svg} file.}
 
 \item{overwrite}{Logical; overwrite existing custom provider with same id.}
 }

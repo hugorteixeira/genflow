@@ -15,7 +15,8 @@ gen_video_render(
   directory = NULL,
   label = NULL,
   persist = TRUE,
-  timeout = 600
+  timeout = 600,
+  normalize_audio = FALSE
 )
 }
 \arguments{
@@ -44,6 +45,9 @@ scene's canvas dimensions.}
 \item{persist}{Whether to persist the final file.}
 
 \item{timeout}{Total processing budget in seconds.}
+
+\item{normalize_audio}{Whether to normalize the final stereo mix for speech
+(target -16 LUFS, true peak limit -1.5 dBTP). Defaults to no processing.}
 }
 \value{
 A common Genflow video result pointing to the rendered video file.
@@ -52,4 +56,7 @@ A common Genflow video result pointing to the rendered video file.
 Renders an ordered list of \code{genflow-composition} scene documents (images,
 videos, voices, music, sound effects, trims, speeds, audio fades, text
 overlays and burned-in subtitles) into one playable video using FFmpeg.
+Image and character layers can specify \code{image_motion} as \code{push_in},
+\code{pull_out}, \code{pan_left} or \code{pan_right}. Omit it for a static frame.
+The camera moves over the layer's duration, cropping up to an 8\% zoom.
 }

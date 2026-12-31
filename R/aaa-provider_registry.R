@@ -7,7 +7,7 @@
   fireworks = "Fireworks", deepinfra = "DeepInfra", hyperbolic = "Hyperbolic",
   hf = "Hugging Face", `local-native` = "Native (local)", comfyui = "ComfyUI (local)",
   `local-openai` = "OpenAI-compatible STT (local)", ollama = "Ollama",
-  llamacpp = "llama-cpp", gemini = "Gemini", qwencloud = "Qwen Cloud", fal = "FAL", replicate = "Replicate",
+  llamacpp = "llama-cpp", unsloth = "Unsloth", gemini = "Gemini", qwencloud = "Qwen Cloud", fal = "FAL", replicate = "Replicate", modal = "Modal",
   elevenlabs = "ElevenLabs", acestep = "ACE-Step (local)",
   assemblyai = "AssemblyAI", cloudflare = "Cloudflare", voicegain = "Voicegain"
 )
@@ -32,15 +32,16 @@
 )
 
 .genflow_provider_registry <- function() {
-  text <- c("openai", "openrouter", "anthropic", names(.GENFLOW_COMPAT_SPECS), "gemini", "qwencloud", "hf", "ollama", "llamacpp")
+  text <- c("openai", "openrouter", "anthropic", names(.GENFLOW_COMPAT_SPECS), "gemini", "qwencloud", "hf", "ollama", "llamacpp", "unsloth")
   image <- c("hf", "fal", "openai", "replicate", "gemini", "openrouter", "qwencloud", "local-native")
   stt <- c("openai", "gemini", "openrouter", "groq", "assemblyai", "cloudflare", "voicegain", "hf", "replicate", "qwencloud", "local-native", "local-openai")
-  catalog <- setdiff(names(.GENFLOW_PROVIDER_LABELS), c("local-openai", "comfyui", "assemblyai", "cloudflare", "voicegain"))
+  catalog <- setdiff(names(.GENFLOW_PROVIDER_LABELS), c("modal", "local-openai", "comfyui", "assemblyai", "cloudflare", "voicegain"))
   out <- lapply(names(.GENFLOW_PROVIDER_LABELS), function(id) {
     list(id = id, label = unname(.GENFLOW_PROVIDER_LABELS[[id]]), kind = "builtin",
          modalities = c(text = id %in% text, image = id %in% image, stt = id %in% stt,
                         tts = id %in% c("openai", "replicate", "local-native","gemini","openrouter","qwencloud"), sfx = id %in% c("elevenlabs", "local-native"),
-                        music = id %in% c("elevenlabs", "acestep","gemini","openrouter", "local-native"), video = id %in% c("fal", "replicate","gemini","openrouter","qwencloud"),
+                        music = id %in% c("elevenlabs", "acestep","gemini","openrouter", "local-native"),
+                        video = id %in% c("modal", "fal", "replicate", "gemini", "openrouter", "qwencloud", "local-native"),
                         model3d = id %in% c("local-native","fal","comfyui")),
          text_function = if (id %in% text) paste0(".gen_txt_", id) else NULL,
          model_resolver = if (id %in% setdiff(text, c("openai", "openrouter", "hf"))) paste0(".", id, "_resolve_model") else NULL,
@@ -127,7 +128,7 @@ gen_capabilities <- function(service, model = NULL, reasoning = NULL, directory 
   if (is.null(spec) && is.null(custom)) stop("Unknown provider: ", id, call. = FALSE)
   text <- if (is.null(custom)) isTRUE(spec$modalities[["text"]]) else TRUE
   features <- c(vision = text, tools = text && id != "ollama",
-                reasoning = id %in% c("openai", "openrouter", "hf", "qwencloud"), plugins = id == "openrouter",
+                reasoning = id %in% c("openai", "openrouter", "hf", "qwencloud", "unsloth"), plugins = id == "openrouter",
                 structured_output = FALSE, streaming = FALSE, durable_jobs = FALSE,
                 max_output_tokens = id == "openai")
   if (!is.null(custom)) {

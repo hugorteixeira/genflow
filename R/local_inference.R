@@ -5,6 +5,8 @@
   "ollama_model",
   "llamacpp_base_url",
   "llamacpp_model",
+  "unsloth_base_url",
+  "unsloth_model",
   "stt_server_base_url",
   "stt_server_model",
   "stt_native_engine",
@@ -30,6 +32,8 @@
     ollama_model = "",
     llamacpp_base_url = "http://127.0.0.1:8080",
     llamacpp_model = "",
+    unsloth_base_url = "http://127.0.0.1:8888",
+    unsloth_model = "",
     stt_server_base_url = "http://127.0.0.1:8000",
     stt_server_model = "",
     stt_native_engine = "auto",
@@ -268,6 +272,7 @@
   for (field in c(
     "ollama_base_url",
     "llamacpp_base_url",
+    "unsloth_base_url",
     "stt_server_base_url"
   )) {
     validated[[field]] <- .genflow_validate_local_url(validated[[field]], field)
@@ -390,7 +395,8 @@
 #' @param config Optional named list of settings to update.
 #' @param ... Named settings to update. Supported names include
 #'   `ollama_base_url`, `ollama_model`, `llamacpp_base_url`,
-#'   `llamacpp_model`, `stt_server_base_url`, `stt_server_model`,
+#'   `llamacpp_model`, `unsloth_base_url`, `unsloth_model`,
+#'   `stt_server_base_url`, `stt_server_model`,
 #'   `stt_native_engine`, `stt_native_crispasr_executable`,
 #'   `stt_native_moss_transcribe_executable`, `stt_native_executable`,
 #'   `stt_native_model`,
@@ -539,6 +545,8 @@ gen_local_config <- function(config = NULL, ..., path = NULL, save = TRUE) {
     ollama_model = c("OLLAMA_MODEL"),
     llamacpp_base_url = c("LLAMACPP_BASE_URL", "LLAMA_CPP_BASE_URL"),
     llamacpp_model = c("LLAMACPP_MODEL", "LLAMA_CPP_MODEL"),
+    unsloth_base_url = c("UNSLOTH_BASE_URL", "UNSLOTH_STUDIO_BASE_URL"),
+    unsloth_model = c("UNSLOTH_MODEL", "UNSLOTH_STUDIO_MODEL"),
     stt_server_base_url = c("GENFLOW_STT_BASE_URL"),
     stt_server_model = c("GENFLOW_STT_MODEL"),
     stt_native_engine = c("GENFLOW_STT_NATIVE_ENGINE"),
@@ -1071,8 +1079,8 @@ gen_local_config <- function(config = NULL, ..., path = NULL, save = TRUE) {
 #' @param check_endpoints Logical; probe configured local HTTP services.
 #' @param timeout Numeric timeout in seconds for each subprocess or HTTP probe.
 #' @param adapters Optional local adapter id or character vector to check.
-#'   Supported ids are `"ollama"`, `"llamacpp"`, `"local-native"`, and
-#'   `"local-openai"`. The default checks all adapters.
+#'   Supported ids are `"ollama"`, `"llamacpp"`, `"unsloth"`, `"local-native"`,
+#'   and `"local-openai"`. The default checks all adapters.
 #'
 #' @return A data frame with `component`, `status`, and `detail` columns.
 #' @export
@@ -1088,6 +1096,7 @@ gen_local_diagnostics <- function(config = NULL,
   supported_adapters <- c(
     "ollama",
     "llamacpp",
+    "unsloth",
     "local-native",
     "local-openai"
   )
@@ -1097,7 +1106,10 @@ gen_local_diagnostics <- function(config = NULL,
     "stt-server" = "local-openai",
     "openai-compatible" = "local-openai",
     "llama-cpp" = "llamacpp",
-    "llama_cpp" = "llamacpp"
+    "llama_cpp" = "llamacpp",
+    "unsloth-studio" = "unsloth",
+    "unsloth_studio" = "unsloth",
+    "unslothstudio" = "unsloth"
   )
   if (is.null(adapters) || !length(adapters) ||
       any(tolower(trimws(as.character(adapters))) == "all")) {
@@ -1153,6 +1165,12 @@ gen_local_diagnostics <- function(config = NULL,
     rows[[length(rows) + 1L]] <- .genflow_diagnostic_row("Native image · FLUX 3 Image Klein Q8",
       if (is.null(image$problem)) "ok" else "warning",
       image$problem %||% paste("sd-cli and weights installed", image$backend, paste0(image$vram, " GiB"), sep = " · "))
+    for (id in names(.gen_native_video_profiles)) {
+      video <- .gen_native_video_runtime(id)
+      rows[[length(rows) + 1L]] <- .genflow_diagnostic_row(paste("Native video ·", video$profile$name),
+        if (is.null(video$problem)) "ok" else "warning",
+        video$problem %||% paste("sd-cli and weights installed", video$backend, paste0(video$vram, " GiB"), sep = " · "))
+    }
     rows[[length(rows) + 1L]] <- .genflow_vulkan_diagnostic(
       timeout,
       required = identical(config$stt_native_device, "vulkan") || identical(config$tts_native_device, "vulkan")
@@ -1177,6 +1195,20 @@ gen_local_diagnostics <- function(config = NULL,
         timeout,
         headers = if (nzchar(llama_key)) {
           c(Authorization = paste("Bearer", llama_key))
+        } else {
+          character()
+        }
+      )
+    }
+    if (wants("unsloth")) {
+      unsloth_key <- .unsloth_api_key()
+      rows[[length(rows) + 1L]] <- .genflow_endpoint_diagnostic(
+        "Unsloth",
+        .unsloth_base_url(config = config),
+        "v1/models",
+        timeout,
+        headers = if (nzchar(unsloth_key)) {
+          c(Authorization = paste("Bearer", unsloth_key))
         } else {
           character()
         }

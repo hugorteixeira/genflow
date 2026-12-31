@@ -10,7 +10,8 @@ get_provider(id)
 \item{id}{Provider id.}
 }
 \value{
-A list describing the provider.
+A list describing the provider, including \code{capabilities} and
+canonical \code{icon} metadata from \code{\link[=gen_provider_icon]{gen_provider_icon()}}.
 }
 \description{
 Get provider definition

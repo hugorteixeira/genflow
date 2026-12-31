@@ -4,6 +4,54 @@
   stable-diffusion.cpp on Vulkan. Choose dimensions, steps and seed, and
   pass up to ten reference images through the image block or `gen_img()`.
 
+# genflow 0.0.62
+
+- Show H3 generation presets and exact dimensions per aspect ratio. Default to
+  768p, 16:9 and a five-second request. Use the published 480p canvas on Pika.
+  Remove the 720p crop from H3 generation. Select 720p during final rendering.
+
+# genflow 0.0.61
+
+- Local MiniMax H3, Pika H3 Flex and HyperFlow H3 Flash accept 2–15 seconds
+  and add 720p and 768p. The model routes and block controls expose these
+  limits. H3 results include the native canvas and frame count before trimming.
+
+# genflow 0.0.60
+
+- Synthesize multi-speaker dialogue locally with Fish Audio Drama 3 GGUFs for audio.cpp via `gen_tts()`. The native catalog checks the GGUF family and exposes the matching model controls.
+
+- Generate local Ref2VA video with Pika H3 Flex (six steps) or HyperFlow H3
+  Flash (experimental three-step mode and four, six or eight steps). The installer, diagnostics, catalog and
+  block configuration recognize each profile and its required weights.
+
+# genflow 0.0.59
+
+- Optionally normalize the final stereo mix for narration in `video.render`.
+- Keep the initial silence of delayed audio after speed changes, including
+  clips trimmed from the same voice recording and scene-level tracks.
+- Forward the reviewed OpenAI image quality, complexity and raster options for generation and reference edits. Validate GPT Image 2 dimensions before any request and preserve their exact aspect ratio.
+- Share the configured deadline across local video operations, report process timeouts and failures separately and keep provider upload limits off local output files.
+- Animate still image layers in timed scenes with optional zoom and pan presets.
+
+# genflow 0.0.58
+
+- Generate silent MP4 clips with MiniMax H3 Ref2VA on local Vulkan devices.
+  Use the scene image followed by up to eight additional pictures in prompt order.
+  Decode HunyuanVideo 1.5 continuously to avoid periodic horizontal bands.
+
+# genflow 0.0.57
+
+- Add opt-in FastWan 2.2 5B and HunyuanVideo 1.5 I2V 480p CFG Distilled
+  profiles to local Vulkan video. Validate each profile's inputs, sampling
+  controls and frame rate. Keep Wan 2.2 Q8_0 as the default.
+
+# genflow 0.0.56
+
+- Run Wan 2.2 TI2V 5B locally through `gen_video(service = "local-native")`
+  with stable-diffusion.cpp and Vulkan. Accept text and an optional initial
+  image, expose the native model in catalogs and diagnostics, and validate
+  decoded frames before publishing the MP4.
+
 # genflow 0.0.55
 
 - Translate provider tasks, methods, modalities and OpenAPI schemas into

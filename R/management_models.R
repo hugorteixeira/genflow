@@ -236,6 +236,10 @@ gen_model_favorites <- function(models = NULL, directory = NULL, catalog = NULL,
         df$type[[i]] <- "Image"
         next
       }
+      if (df$model[[i]] %in% names(.gen_native_video_profiles)) {
+        df$type[[i]] <- "Video"
+        next
+      }
       spec <- .gen_native_sound[[df$model[[i]]]]
       if (!is.null(spec)) {
         df$type[[i]] <- spec$type

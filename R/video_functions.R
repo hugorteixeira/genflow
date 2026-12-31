@@ -10,7 +10,9 @@
   if (!is.list(receipt) || !is.numeric(receipt$schema_version) || length(receipt$schema_version)!=1L || is.na(receipt$schema_version) || receipt$schema_version!=1L ||
       !.gen_scalar(receipt$id) || !grepl('^[A-Za-z0-9_-]{1,200}$',receipt$id) ||
       !.gen_scalar(receipt$service) || !.gen_scalar(receipt$model) ||
-      !receipt$service %in% c("fal","replicate","gemini","openrouter","qwencloud") ||
+      (receipt$service == "modal" && (!identical(receipt$model, .gen_modal_model) ||
+        !grepl("^fc-[A-Za-z0-9_-]{8,100}$", receipt$id))) ||
+      !receipt$service %in% c("modal","fal","replicate","gemini","openrouter","qwencloud") ||
       !grepl("^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$",receipt$model) || any(strsplit(receipt$model,"/",fixed=TRUE)[[1]] %in% c(".",".."))) stop('Invalid video receipt.',call.=FALSE)
   # Older RDS receipts retain the OpenSSL class on the hexadecimal string.
   audio_hash <- receipt[["audio_sha256"]]
@@ -48,12 +50,11 @@
   .gen_provider_check(response,expected=if(method=='POST') c(200L,201L,202L) else 200L,stage=if(method=='POST') 'submit' else 'poll')
   .gen_provider_body(response)
 }
-.gen_video_probe <- function(path, kind, timeout=30, formats="mp4") {
+.gen_video_probe <- function(path, kind, timeout=30, formats="mp4", local_output=FALSE) {
   info <- file.info(path)
-  limit <- if(kind=='image') 10*1024^2 else if(kind=='audio') 100*1024^2 else 512*1024^2
+  limit <- if(kind=='image') 10*1024^2 else if(kind=='audio') 100*1024^2 else if(local_output) Inf else 512*1024^2
   if (!.gen_scalar(path) || nrow(info)!=1L || is.na(info$size) || info$isdir || info$size<=0 || info$size>limit) stop('Invalid or oversized media file.')
-  probe <- processx::run('ffprobe',c('-v','error','-show_streams','-show_format','-of','json',normalizePath(path)),timeout=timeout,error_on_status=FALSE)
-  if(probe$status!=0L) stop('Media could not be inspected.')
+  probe <- .gen_video_process("ffprobe", c("-v","error","-show_streams","-show_format","-of","json",normalizePath(path)), timeout)
   data <- jsonlite::fromJSON(probe$stdout,simplifyVector=FALSE)
   streams <- Filter(function(x) identical(x$codec_type,if(kind=='audio') 'audio' else 'video'),data$streams)
   if(!length(streams)) stop('Media stream is missing.')
@@ -84,14 +85,15 @@
   paste0('data:',meta$mime,';base64,',openssl::base64_encode(readBin(path,'raw',n=meta$bytes)))
 }
 
-#' Generate video from an approved scene image and custom audio
+#' Generate video from text and optional media
 #' @param prompt Movement description, or a genflow_agent.
 #' @param image Optional local scene or first-frame image, as supported by the model.
 #' @param source_video Optional local MP4 for an editing route.
 #' @param reference_clip Optional visual reference clip for video generation.
 #' @param reference_sound Optional audio reference accompanying a reference clip.
 #' @param audio Local speech audio, including custom TTS output.
-#' @param service fal, replicate, gemini, openrouter or qwencloud.
+#' @param service Use `local-native` for Wan, FastWan, HunyuanVideo or MiniMax H3 with stable-diffusion.cpp
+#'   and Vulkan. Other services are fal, replicate, gemini, openrouter, qwencloud and modal.
 #' @param model Qualified endpoint returned by the video contract.
 #' @param add Additional textual instructions.
 #' @param directory Output directory.
@@ -103,17 +105,33 @@
 #' @param duration_seconds Optional output duration in seconds when supported by the model.
 #' @param aspect_ratio Optional output aspect ratio (e.g. `"16:9"`, `"9:16"`) when supported by the model.
 #' @param resolution Optional output resolution tier (e.g. `"360p"`, `"720p"`, `"1080p"`, `"4k"`) when supported by the model.
+#' @param steps Local sampling steps. Wan and MiniMax H3 default to 20 and HunyuanVideo to 50.
+#'   FastWan requires 3 and Pika H3 Flex requires 6. HyperFlow H3 Flash accepts 3 (experimental), 4, 6 (default) or 8.
+#' @param seed Local seed (default 42).
+#' @param negative_prompt Optional description of artifacts to avoid with Wan Q8_0 only.
 #' @param ... Named agent overrides.
-#' @return A common Genflow result. A video_receipt permits recovery without submission.
+#' @details Local generation is synchronous. MiniMax H3 requests 4 to 15 seconds,
+#'   Pika and HyperFlow 5 to 15 (default 5). Other local models accept 2 to 5 (default 2).
+#'   Wan and FastWan accept an optional first frame at 360p (default) or 480p.
+#'   HunyuanVideo I2V requires an image and uses 480p. H3 Ref2VA uses one scene
+#'   and up to eight extra images as ordered references. All three H3 profiles
+#'   default to 768p (1344 x 768 at 16:9). Pika also offers 480p (832 x 480
+#'   at 16:9). H3 preserves the native pixel dimensions. The silent MP4 includes
+#'   the first frame plus 16 frames per second for FastWan or 24 for the other
+#'   models. Native render dimensions align to 32 pixels. Set `GENFLOW_SDCPP_BIN` and
+#'   `GENFLOW_SDCPP_MODELS_DIR` for custom installations.
+#' @return A common Genflow result. Remote jobs include a video_receipt for recovery.
 #' @export
 gen_video <- function(prompt, ...) { if(missing(prompt)) return(gen_video.default(...)); UseMethod('gen_video') }
 #' @rdname gen_video
 #' @export
-gen_video.default <- function(prompt,image=NULL,audio=NULL,service='fal',model=NULL,add=NULL,directory=NULL,label=NULL,timeout_api=1800,poll_interval=3,persist=TRUE,source_video=NULL,reference_clip=NULL,reference_sound=NULL,add_img=NULL,duration_seconds=NULL,aspect_ratio=NULL,resolution=NULL,...) {
+gen_video.default <- function(prompt,image=NULL,audio=NULL,service='fal',model=NULL,add=NULL,directory=NULL,label=NULL,timeout_api=1800,poll_interval=3,persist=TRUE,source_video=NULL,reference_clip=NULL,reference_sound=NULL,add_img=NULL,duration_seconds=NULL,aspect_ratio=NULL,resolution=NULL,steps=NULL,seed=NULL,negative_prompt=NULL,...) {
   withCallingHandlers({
-    .gen_internal_validate('gen_video',version=1L)
+    checked <- .gen_internal_validate('gen_video',version=1L)
     started <- Sys.time(); receipt <- NULL; completed <- FALSE
-    result <- tryCatch({
+    result <- tryCatch(if (service == "local-native") {
+      .gen_native_video_generate(checked$args)
+    } else {
       receipt <- gen_video_submit(prompt,image,audio,service,model,add,timeout=min(120,timeout_api),source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound,add_img=add_img,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution)
       repeat {
         left <- timeout_api-as.numeric(difftime(Sys.time(),started,units='secs'))
@@ -137,6 +155,7 @@ gen_video.genflow_agent <- function(prompt,...) {
 
 #' Submit one video task; never retry generation automatically
 #' @inheritParams gen_video
+#' @param service A remote video provider. For local-native, call `gen_video()` directly.
 #' @param timeout Submission time budget in seconds.
 #' @return A portable receipt without credentials or input media.
 #' @export
@@ -150,8 +169,10 @@ gen_video_submit <- function(prompt,image=NULL,audio=NULL,service='fal',model=NU
   checked <- gen_validate_call('gen_video',list(prompt=prompt,image=image,add_img=add_img_arg,audio=audio,source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution,service=service,model=model,add=add),1L)
   if(!checked$valid) .gen_validation_stop(checked$errors,'gen_video')
   service <- checked$args$service; model <- checked$args$model
+  if (service == "local-native") .gen_stop("video_native_sync", stage="preflight", outcome="not_started")
   .gen_sound_tools(); budget <- .gen_image_budget(timeout)
   prompt <- .genflow_prepare_prompt(prompt,add)
+  if(service == "modal") return(.gen_modal_video_submit(model,prompt,image,budget))
   if(service == "qwencloud")
     return(.qwencloud_video_submit(model,prompt,image,source_video,budget,reference_clip,reference_sound,
       add_img=add_img_paths,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution))
@@ -222,6 +243,7 @@ gen_video_submit <- function(prompt,image=NULL,audio=NULL,service='fal',model=NU
 gen_video_poll <- function(receipt,timeout=60) .gen_video_poll(receipt,timeout)
 .gen_video_poll <- function(receipt,timeout=60,request=.gen_video_http) {
   r <- .gen_video_check_receipt(receipt)
+  if(r$service == "modal") return(.gen_modal_video_poll(r,timeout))
   if(r$service == "qwencloud") return(.qwencloud_video_poll(r,timeout))
   if(r$service %in% c("gemini","openrouter")) return(.gen_remote_video_poll(r,timeout))
   body <- request(r$service,'GET',.gen_video_url(r,TRUE),timeout=timeout)
@@ -244,7 +266,11 @@ gen_video_poll <- function(receipt,timeout=60) .gen_video_poll(receipt,timeout)
 gen_video_collect <- function(receipt,directory=NULL,label=NULL,persist=TRUE,timeout=300,audio=NULL) .gen_video_collect(receipt,directory,label,persist,timeout,audio=audio)
 .gen_video_collect <- function(receipt,directory=NULL,label=NULL,persist=TRUE,timeout=300,request=.gen_video_http,download=.gen_video_download,audio=NULL) {
   r <- .gen_video_check_receipt(receipt); budget <- .gen_image_budget(timeout); retained <- NULL
-  if(r$service == "qwencloud") path <- .qwencloud_video_file(r,budget) else if(r$service %in% c("openrouter","gemini")) path <- .gen_remote_video_file(r,budget) else {
+  if (r$service == "modal") {
+    item <- .gen_modal_video_file(r, budget)
+    path <- item$path
+    r$stats <- item$stats
+  } else if(r$service == "qwencloud") path <- .qwencloud_video_file(r,budget) else if(r$service %in% c("openrouter","gemini")) path <- .gen_remote_video_file(r,budget) else {
     body <- request(r$service,'GET',.gen_video_url(r),timeout=budget())
     if(r$service=='replicate' && !identical(body$status,'succeeded')) stop('Video is not ready.')
     url <- if(r$service=='fal') body$video$url else body$output
@@ -253,6 +279,11 @@ gen_video_collect <- function(receipt,directory=NULL,label=NULL,persist=TRUE,tim
   }
   downloaded <- path; on.exit(if(!identical(retained,downloaded)) unlink(downloaded),add=TRUE)
   meta <- .gen_video_probe(path,'video',budget())
+  if (r$service == "modal") {
+    if (meta$width != 1280 || meta$height != 720 || abs(meta$duration_seconds - 81/16) > 0.01 || meta$has_audio)
+      stop("Unexpected Wan output format.")
+    meta$stats <- r$stats
+  }
   if(!is.null(r$audio_seconds) && !meta$has_audio && is.null(audio)) stop('The returned video has no custom audio stream.')
   if(!is.null(r$audio_seconds) && abs(meta$duration_seconds-r$audio_seconds)>max(1,r$audio_seconds*.1)) stop('Returned video duration does not match the supplied speech; output was not accepted.')
   decoded <- processx::run('ffmpeg',c('-v','error','-xerror','-threads','1','-i',path,'-map','0:v:0','-map','0:a:0?','-f','null','-'),timeout=budget(),error_on_status=FALSE)
@@ -264,13 +295,25 @@ gen_video_collect <- function(receipt,directory=NULL,label=NULL,persist=TRUE,tim
     .gen_video_ffmpeg(c('-i',path,'-i',normalizePath(audio),'-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-b:a','192k','-shortest','-movflags','+faststart',remux),budget)
     path<-remux;meta<-.gen_video_probe(path,'video',budget());meta$original_audio_preserved<-TRUE
   }
-  dir <- .genflow_media_directory(directory,'videos',persist)
-  target <- tryCatch(.genflow_copy_artifact(path,dir,label,r$service,r$model,'mp4'),error=identity)
-  if(inherits(target,'error')) {
-    retained <- path
-    return(.genflow_complete_result(list(status_api='SUCCESS',status_msg='OK',response_value=path,service=r$service,model=r$model,video=meta,video_receipt=r),inference_status='SUCCESS',persistence=.genflow_persistence(error=target)))
+  result <- .gen_video_publish(path, meta, directory, label, persist, r$service, r$model, r)
+  if (r$service == "modal") {
+    result$usage$source <- "provider"
+    result$usage$compute <- r$stats
   }
-  .genflow_complete_result(list(status_api='SUCCESS',status_msg='OK',response_value=target,service=r$service,model=r$model,video=meta,video_receipt=r),inference_status='SUCCESS',persistence=.genflow_persistence(target,requested=persist))
+  retained <- result$response_value
+  result
+}
+
+.gen_video_publish <- function(path, meta, directory, label, persist, service, model, receipt = NULL) {
+  target <- tryCatch({
+    dir <- .genflow_media_directory(directory, "videos", persist)
+    .genflow_copy_artifact(path, dir, label, service, model, "mp4")
+  }, error = identity)
+  failed <- inherits(target, "error")
+  .genflow_complete_result(list(status_api = "SUCCESS", status_msg = "OK",
+    response_value = if (failed) path else target, service = service, model = model,
+    video = meta, video_receipt = receipt), inference_status = "SUCCESS",
+    persistence = if (failed) .genflow_persistence(error = target) else .genflow_persistence(target, requested = persist))
 }
 .gen_video_download <- function(url,service,timeout,extension="mp4") {
   u <- if(.gen_scalar(url)) httr::parse_url(url) else NULL

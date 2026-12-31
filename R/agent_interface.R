@@ -996,6 +996,53 @@
             )
           ),
           tabPanel(
+            "Unsloth",
+            value = "unsloth",
+            div(
+              class = "gf-local-pane",
+              div(
+                class = "gf-local-adapter-header",
+                h3("Unsloth Studio"),
+                span('service = "unsloth"', class = "gf-service-badge")
+              ),
+              tags$p(
+                class = "gf-local-description",
+                "Connect to a running local Unsloth Studio server through its OpenAI-compatible API."
+              ),
+              div(
+                class = "gf-local-form-grid",
+                div(
+                  class = "gf-local-field-wide",
+                  textInput(
+                    "local_unsloth_base_url",
+                    "Server URL",
+                    value = "http://127.0.0.1:8888"
+                  )
+                )
+              ),
+              tags$p(
+                class = "gf-local-note",
+                "Configure UNSLOTH_API_KEY (or UNSLOTH_STUDIO_AUTH_TOKEN) in Credentials when Studio auth is enabled."
+              ),
+              tags$details(
+                class = "gf-local-advanced",
+                tags$summary("Advanced settings"),
+                div(
+                  class = "gf-local-form-grid",
+                  div(
+                    class = "gf-local-field-wide",
+                    textInput(
+                      "local_unsloth_model",
+                      "Fallback model",
+                      value = "",
+                      placeholder = "Discover automatically from /v1/models"
+                    )
+                  )
+                )
+              )
+            )
+          ),
+          tabPanel(
             "Native speech",
             value = "local-native",
             div(
@@ -1056,13 +1103,13 @@
                 )
               ),
               div(class = "gf-local-form-grid",
-                textInput("local_tts_native_executable", "CrispASR executable for TTS (optional override)", value = ""),
+                textInput("local_tts_native_executable", "CrispASR executable for VoxCPM2 (optional override)", value = ""),
                 textInput("local_tts_native_model", "Default TTS model (already downloaded)", value = ""),
                 selectInput("local_tts_native_device", "TTS device", choices = c("auto","cpu","vulkan","cuda","metal"), selected = "auto", selectize = FALSE)
               ),
               tags$p(
                 class = "gf-local-note",
-                "TTS reuses the CrispASR executable above unless overridden. TTS model and device are independent. ",
+                "VoxCPM2 reuses the CrispASR executable above unless overridden. Drama 3 uses audiocpp_cli from PATH or GENFLOW_AUDIOCPP_BIN. TTS model and device are independent. ",
                 "Executable paths are saved independently; changing Engine ",
                 "does not erase either path. Engine and device apply to Native ",
                 "STT execution. Models are ",
@@ -1673,6 +1720,16 @@
   )
   updateTextInput(
     session,
+    "local_unsloth_base_url",
+    value = config$unsloth_base_url
+  )
+  updateTextInput(
+    session,
+    "local_unsloth_model",
+    value = config$unsloth_model
+  )
+  updateTextInput(
+    session,
     "local_stt_server_base_url",
     value = config$stt_server_base_url
   )
@@ -1855,6 +1912,8 @@ server <- function(input, output, session) {
       ollama_model = input_or_current("local_ollama_model", "ollama_model"),
       llamacpp_base_url = input_or_current("local_llamacpp_base_url", "llamacpp_base_url"),
       llamacpp_model = input_or_current("local_llamacpp_model", "llamacpp_model"),
+      unsloth_base_url = input_or_current("local_unsloth_base_url", "unsloth_base_url"),
+      unsloth_model = input_or_current("local_unsloth_model", "unsloth_model"),
       stt_server_base_url = input_or_current("local_stt_server_base_url", "stt_server_base_url"),
       stt_server_model = current$stt_server_model %||% "",
       stt_native_engine = native_engine,
@@ -3637,6 +3696,7 @@ server <- function(input, output, session) {
       as.character(adapter %||% "ollama")[1],
       ollama = "Ollama",
       llamacpp = "llama.cpp",
+      unsloth = "Unsloth",
       `local-native` = "Native (local)",
       `local-openai` = "STT server",
       "local adapter"

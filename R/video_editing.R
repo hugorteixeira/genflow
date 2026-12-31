@@ -1,7 +1,37 @@
-# Local composition is deterministic; it does not synthesize character motion.
+# One deadline for the complete local edit, including probes and final encoding.
+.gen_video_budget <- function(seconds, clock = function() proc.time()[["elapsed"]]) {
+  if (!is.numeric(seconds) || length(seconds) != 1L || !is.finite(seconds) || seconds <= 0)
+    stop("timeout must be a positive number of seconds.", call. = FALSE)
+  end <- clock() + seconds
+  function() {
+    left <- end - clock()
+    if (left <= 0) .gen_stop("video_deadline", stage = "execution", outcome = "failed",
+                             params = list(seconds = seconds))
+    left
+  }
+}
+
+.gen_video_process <- function(command, args, seconds, wd = NULL) {
+  force(seconds)
+  result <- tryCatch(processx::run(command, args, wd = wd, timeout = seconds,
+                                    error_on_status = FALSE, cleanup_tree = TRUE),
+    error = function(e) list(status = NA_integer_, timeout = inherits(e, "system_command_timeout_error"),
+                             stderr = conditionMessage(e)))
+  timed <- isTRUE(result$timeout)
+  if (!timed && isTRUE(result$status == 0L)) return(result)
+  params <- list(program = command, seconds = ceiling(seconds), timeout = timed,
+                 status = if (isTRUE(is.finite(result$status))) result$status else "N/D")
+  code <- if (timed) "video_process_timeout" else "video_process_failed"
+  diag <- gen_diagnostic(code, stage = "execution", outcome = "failed", params = params)
+  # stderr can contain local paths and input data. Keep it in the redacted
+  # worker log only. Clients get a reference, status and a safe explanation.
+  diag <- .gen_log_diagnostic(diag, paste(code, command, params$status, result$stderr))
+  .gen_stop(diag)
+}
+
 .gen_video_ffmpeg <- function(args,budget,wd=NULL) {
-  x <- processx::run('ffmpeg',c('-v','error','-nostdin','-y',args),wd=wd,timeout=budget(),error_on_status=FALSE)
-  if(x$status!=0L) stop('Video composition failed: ',substr(x$stderr,1L,1200L),call.=FALSE)
+  .gen_video_process("ffmpeg", c("-v", "error", "-nostdin", "-y", args), budget(), wd)
+  invisible(NULL)
 }
 .gen_video_layout <- function(width,fps) {
   if(length(width)!=1L || !width %in% c(640L,1280L,1920L) || length(fps)!=1L || !fps %in% c(24L,25L,30L)) stop('Unsupported video layout.')
@@ -9,7 +39,7 @@
   paste0('scale=',width,':',h,':force_original_aspect_ratio=decrease,pad=',width,':',h,':(ow-iw)/2:(oh-ih)/2,setsar=1,fps=',fps,',format=yuv420p')
 }
 .gen_video_local_result <- function(path,directory,label,persist,budget,extension='mp4') {
-  meta <- .gen_video_probe(path,'video',budget(),formats=extension)
+  meta <- .gen_video_probe(path,'video',budget(),formats=extension,local_output=TRUE)
   if(!meta$has_audio) stop('Composed video has no audio.')
   target <- .genflow_copy_artifact(path,.genflow_media_directory(directory,'videos',persist),label,'ffmpeg','composition',extension)
   .genflow_complete_result(list(status_api='SUCCESS',status_msg='OK',response_value=target,service='ffmpeg',model='composition',video=meta),inference_status='SUCCESS',persistence=.genflow_persistence(target,requested=persist))
@@ -26,7 +56,7 @@
 #' @return A common Genflow video result. This is a still-frame video, not AI animation.
 #' @export
 gen_video_compose <- function(image,audio,width=1280L,fps=24L,directory=NULL,label=NULL,persist=TRUE,timeout=240) {
-  .gen_sound_tools(); budget <- .gen_image_budget(timeout); filter <- .gen_video_layout(width,fps)
+  .gen_sound_tools(); budget <- .gen_video_budget(timeout); filter <- .gen_video_layout(width,fps)
   .gen_video_probe(image,'image',budget()); au <- .gen_video_probe(audio,'audio',budget())
   if(au$duration_seconds>600) stop('A narrated clip is limited to ten minutes.')
   path<-tempfile(fileext='.mp4');on.exit(unlink(path),add=TRUE)
@@ -40,8 +70,8 @@ gen_video_compose <- function(image,audio,width=1280L,fps=24L,directory=NULL,lab
 #' @export
 gen_video_join <- function(videos,width=1280L,fps=24L,directory=NULL,label=NULL,persist=TRUE,timeout=240) {
   if(!is.character(videos)||!length(videos)||length(videos)>100L||anyNA(videos)) stop('Supply one to 100 ordered video paths.')
-  .gen_sound_tools();budget<-.gen_image_budget(timeout);filter<-.gen_video_layout(width,fps)
-  meta<-lapply(videos,.gen_video_probe,kind='video',timeout=budget())
+  .gen_sound_tools();budget<-.gen_video_budget(timeout);filter<-.gen_video_layout(width,fps)
+  meta<-lapply(videos,function(path) .gen_video_probe(path,'video',budget()))
   if(any(!vapply(meta,`[[`,logical(1),'has_audio')) || sum(vapply(meta,`[[`,numeric(1),'duration_seconds'))>3600) stop('Each clip needs audio; maximum total duration is one hour.')
   scratch<-tempfile('video-join-');dir.create(scratch);on.exit(unlink(scratch,recursive=TRUE),add=TRUE)
   files<-file.path(scratch,sprintf('clip-%03d.mp4',seq_along(videos)))

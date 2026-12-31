@@ -4,7 +4,7 @@
 \alias{gen_video}
 \alias{gen_video.default}
 \alias{gen_video.genflow_agent}
-\title{Generate video from an approved scene image and custom audio}
+\title{Generate video from text and optional media}
 \usage{
 gen_video(prompt, ...)
 
@@ -27,6 +27,9 @@ gen_video(prompt, ...)
   duration_seconds = NULL,
   aspect_ratio = NULL,
   resolution = NULL,
+  steps = NULL,
+  seed = NULL,
+  negative_prompt = NULL,
   ...
 )
 
@@ -41,7 +44,8 @@ gen_video(prompt, ...)
 
 \item{audio}{Local speech audio, including custom TTS output.}
 
-\item{service}{fal, replicate, gemini, openrouter or qwencloud.}
+\item{service}{Use \code{local-native} for Wan, FastWan, HunyuanVideo or MiniMax H3 with stable-diffusion.cpp
+and Vulkan. Other services are fal, replicate, gemini, openrouter, qwencloud and modal.}
 
 \item{model}{Qualified endpoint returned by the video contract.}
 
@@ -70,10 +74,29 @@ gen_video(prompt, ...)
 \item{aspect_ratio}{Optional output aspect ratio (e.g. \code{"16:9"}, \code{"9:16"}) when supported by the model.}
 
 \item{resolution}{Optional output resolution tier (e.g. \code{"360p"}, \code{"720p"}, \code{"1080p"}, \code{"4k"}) when supported by the model.}
+
+\item{steps}{Local sampling steps. Wan and MiniMax H3 default to 20 and HunyuanVideo to 50.
+FastWan requires 3 and Pika H3 Flex requires 6. HyperFlow H3 Flash accepts 3 (experimental), 4, 6 (default) or 8.}
+
+\item{seed}{Local seed (default 42).}
+
+\item{negative_prompt}{Optional description of artifacts to avoid with Wan Q8_0 only.}
 }
 \value{
-A common Genflow result. A video_receipt permits recovery without submission.
+A common Genflow result. Remote jobs include a video_receipt for recovery.
 }
 \description{
-Generate video from an approved scene image and custom audio
+Generate video from text and optional media
+}
+\details{
+Local generation is synchronous. MiniMax H3 requests 4 to 15 seconds,
+Pika and HyperFlow 5 to 15 (default 5). Other local models accept 2 to 5 (default 2).
+Wan and FastWan accept an optional first frame at 360p (default) or 480p.
+HunyuanVideo I2V requires an image and uses 480p. H3 Ref2VA uses one scene
+and up to eight extra images as ordered references. All three H3 profiles
+default to 768p (1344 x 768 at 16:9). Pika also offers 480p (832 x 480
+at 16:9). H3 preserves the native pixel dimensions. The silent MP4 includes
+the first frame plus 16 frames per second for FastWan or 24 for the other
+models. Native render dimensions align to 32 pixels. Set \code{GENFLOW_SDCPP_BIN} and
+\code{GENFLOW_SDCPP_MODELS_DIR} for custom installations.
 }

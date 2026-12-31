@@ -11,6 +11,12 @@
   if (usable("text")) {
     text <- args$text
     if (usable("add") && !is.null(args$add) && nzchar(args$add)) text <- paste(text,args$add)
+    if (usable("model") && .gen_is_drama3(args$model)) {
+      # Remove legal speaker tokens before looking for malformed or reserved ones.
+      body <- gsub("<[|]speaker:([0-9]|1[0-5])[|]>","",text)
+      if (!nzchar(trimws(body)) || grepl("<[|](speaker|im_start[|]>|im_end[|]>|voice[|]>|text[|]>|interleave[|]>|semantic:)",body))
+        rule("text","tts_drama3_text")
+    }
     if (nchar(text,type="chars")>4096L) add("text",gen_error_message("too_long",list(limit=4096,unit="characters")),"too_long")
     else if (usable("instructions") && nchar(.tts_native_text(text,args$instructions),type="chars")>4096L)
       add("instructions",gen_error_message("too_long",list(limit=4096,unit="characters")),"too_long")
@@ -34,9 +40,9 @@
 }
 
 # processx owns the process tree on timeout and interruption; no shell parsing.
-.tts_native_process <- function(command,args,budget,environment=NULL) {
+.tts_native_process <- function(command,args,budget,environment=NULL,wd=NULL) {
   result <- tryCatch(processx::run(command,args,timeout=budget(),error_on_status=FALSE,
-    cleanup_tree=TRUE,env=environment),error=function(e) {
+    cleanup_tree=TRUE,env=environment,wd=wd),error=function(e) {
       if (inherits(e,"genflow_error")) stop(e)
       if (inherits(e,"system_command_timeout_error")) .gen_stop("tts_native_timeout",stage="inference",outcome="failed")
       .gen_stop("tts_native_failed",stage="inference")
@@ -57,9 +63,12 @@
   config <- .genflow_read_local_config()
   if (is.null(model) || identical(model,"auto")) model <- .tts_native_setting(NULL,"tts_native_model",config)
   path <- .tts_native_model_path(model)
-  executable <- .tts_native_executable(executable,config)
   device <- .tts_native_setting(native_device,"tts_native_device",config,"auto")
   if (!device %in% c("auto","cpu","vulkan","cuda","metal")) .gen_stop("tts_device_invalid",path="/args/native_device",stage="preflight")
+  if (.gen_drama3_gguf(path)) {
+    return(.tts_drama3(text,path,format,budget,executable,device,threads,seed,model_options))
+  }
+  executable <- .tts_native_executable(executable,config)
   work <- tempfile("genflow-tts-"); dir.create(work,mode="0700")
   on.exit(unlink(work,recursive=TRUE),add=TRUE)
   reference <- NULL
@@ -135,7 +144,7 @@
 .tts_native_model_path <- function(model) {
   path <- path.expand(model)
   if (identical(model,basename(model))) path <- tryCatch(.genflow_crispasr_managed_model(model),error=function(e) "")
-  if (!nzchar(path) || !identical(.gen_native_architecture(path),"voxcpm2"))
+  if (!nzchar(path) || !(identical(.gen_native_architecture(path),"voxcpm2") || .gen_drama3_gguf(path)))
     .gen_stop("tts_model_invalid",path="/args/model",stage="preflight")
   path <- normalizePath(path,mustWork=TRUE)
   path
@@ -163,6 +172,10 @@
   if (!nzchar(config$tts_native_model)) return(.genflow_diagnostic_row("Native TTS","info","No default TTS model configured; pass model explicitly or set tts_native_model."))
   tryCatch({
     model <- .tts_native_model_path(config$tts_native_model)
+    if (.gen_drama3_gguf(model)) {
+      engine <- .tts_drama3_engine(NULL,.tts_native_budget(timeout))
+      return(.genflow_diagnostic_row("Native TTS","ok",paste("Drama 3:",model,"|",engine$executable,"|",engine$build)))
+    }
     executable <- .tts_native_executable(NULL,config)
     build <- .tts_native_probe(executable,.tts_native_budget(timeout))
     .genflow_diagnostic_row("Native TTS","ok",paste("VoxCPM2:",model,"|",executable,"|",build))

@@ -76,6 +76,8 @@
         "x-default-by": {
           "field": "service",
           "values": {
+            "modal": "wan2.2-i2v-a14b-lightx2v-720p",
+            "local-native": "wan2.2-ti2v-5b-q8_0",
             "fal": "fal-ai/kling-video/ai-avatar/v2/standard",
             "replicate": "wan-video/wan-2.2-s2v",
             "openrouter": "google/veo-3.1",
@@ -206,7 +208,12 @@
           "1:1",
           "4:3",
           "3:4",
-          "21:9"
+          "21:9",
+          "9:21",
+          "3:2",
+          "2:3",
+          "5:4",
+          "4:5"
         ],
         "default": null,
         "title": "Proporção"
@@ -221,11 +228,38 @@
           "360p",
           "480p",
           "720p",
+          "768p",
           "1080p",
           "4k"
         ],
         "default": null,
         "title": "Resolução"
+      },
+      "steps": {
+        "type": ["integer", "null"],
+        "minimum": 1,
+        "maximum": 100,
+        "default": null,
+        "title": "Passos de geração",
+        "description": "Wan e MiniMax H3 usam 20 passos por padrão e HunyuanVideo usa 50. HyperFlow H3 Flash aceita 3 (experimental), 4, 6 (padrão) ou 8. Pika H3 Flex usa 6 passos fixos e FastWan usa 3.",
+        "x-ui": {"service": ["local-native"]}
+      },
+      "seed": {
+        "type": ["integer", "null"],
+        "minimum": 0,
+        "maximum": 2147483647,
+        "default": null,
+        "title": "Semente",
+        "description": "A semente padrão é 42. Troque o valor para gerar outra variação.",
+        "x-ui": {"service": ["local-native"]}
+      },
+      "negative_prompt": {
+        "type": ["string", "null"],
+        "maxLength": 4000,
+        "default": null,
+        "title": "Prompt negativo",
+        "description": "Descreva o que deve ficar de fora do vídeo.",
+        "x-ui": {"service": ["local-native"]}
       },
       "reference_sound": {
         "type": [
@@ -284,6 +318,41 @@
       "reference_sound": "reference_sound"
     },
     "models": [
+      {
+        "service": "modal",
+        "model": "wan2.2-i2v-a14b-lightx2v-720p",
+        "label": "Wan 2.2 I2V A14B · LightX2V · 720p · 4 passos · H200"
+      },
+      {
+        "service": "local-native",
+        "model": "wan2.2-ti2v-5b-q8_0",
+        "label": "Wan 2.2 TI2V 5B · Q8_0"
+      },
+      {
+        "service": "local-native",
+        "model": "fastwan2.2-ti2v-5b-q6_k",
+        "label": "FastWan 2.2 5B · Q6_K · 3 passos"
+      },
+      {
+        "service": "local-native",
+        "model": "hunyuanvideo1.5-i2v-480p-cfg-q4_k_m",
+        "label": "HunyuanVideo 1.5 I2V · 480p · CFG Distilled Q4_K_M"
+      },
+      {
+        "service": "local-native",
+        "model": "minimax-h3-ref2va-pruned-q4_k_m",
+        "label": "MiniMax H3 Ref2VA · 1 a 9 imagens · Q4_K_M"
+      },
+      {
+        "service": "local-native",
+        "model": "hyperflow-h3-flash-ref2va-q4_k_m",
+        "label": "HyperFlow H3 Flash Ref2VA · Q4_K_M · 3 (experimental), 4, 6 ou 8 passos"
+      },
+      {
+        "service": "local-native",
+        "model": "pika-h3-flex-ref2va-q4_k_m",
+        "label": "Pika H3 Flex Ref2VA · Q4_K_M · 6 passos"
+      },
       {
         "service": "fal",
         "model": "fal-ai/kling-video/ai-avatar/v2/standard"

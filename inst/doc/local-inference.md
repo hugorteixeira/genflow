@@ -17,12 +17,14 @@ still be used through the OpenAI-compatible STT server adapter.
 Models
   |-- ollama.csv ---------> service = "ollama"
   |-- llamacpp.csv -------> service = "llamacpp"
+  |-- unsloth.csv --------> service = "unsloth"
   |-- local-native.csv ---> service = "local-native"
   `-- provider CSVs ------> remote services, including service = "hf"
 
 Local
   |-- Ollama -------------> existing Ollama HTTP server
   |-- llama.cpp ----------> existing llama-server
+  |-- Unsloth ------------> existing Unsloth Studio local server
   |-- Native STT ---------> CrispASR or moss-transcribe.cpp process
   `-- STT server ---------> /v1/audio/transcriptions
 ```
@@ -45,6 +47,7 @@ Update selected fields:
 gen_local_config(
   ollama_base_url = "http://127.0.0.1:11434",
   llamacpp_base_url = "http://127.0.0.1:8080",
+  unsloth_base_url = "http://127.0.0.1:8888",
   stt_server_base_url = "http://127.0.0.1:8000",
   stt_native_engine = "crispasr",
   stt_native_device = "vulkan"
@@ -73,6 +76,8 @@ variables, which win over saved configuration, which wins over defaults.
 | `ollama_model` | `OLLAMA_MODEL` | empty; discover from `/api/tags` |
 | `llamacpp_base_url` | `LLAMACPP_BASE_URL`, `LLAMA_CPP_BASE_URL` | `http://127.0.0.1:8080` |
 | `llamacpp_model` | `LLAMACPP_MODEL`, `LLAMA_CPP_MODEL` | empty; discover from `/v1/models` |
+| `unsloth_base_url` | `UNSLOTH_BASE_URL`, `UNSLOTH_STUDIO_BASE_URL` | `http://127.0.0.1:8888` |
+| `unsloth_model` | `UNSLOTH_MODEL`, `UNSLOTH_STUDIO_MODEL` | empty; discover from `/v1/models` |
 | `stt_server_base_url` | `GENFLOW_STT_BASE_URL` | `http://127.0.0.1:8000` |
 | `stt_server_model` | `GENFLOW_STT_MODEL` | empty; runtime default `local-model` |
 | `stt_native_engine` | `GENFLOW_STT_NATIVE_ENGINE` | `auto` |
@@ -115,6 +120,18 @@ gen_txt("Summarize this note", service = "llamacpp", model = "local-model")
 
 The server owns model loading, Vulkan/CUDA/Metal flags, context size, and GPU
 layers. Refresh its `/v1/models` response through **Models**.
+
+## Unsloth Studio
+
+Start Unsloth Studio locally (default `http://127.0.0.1:8888`), optionally
+configure `UNSLOTH_API_KEY` or `UNSLOTH_STUDIO_AUTH_TOKEN` (from Studio
+*Settings -> API* when authentication is enabled), and call:
+
+```r
+gen_local_config(unsloth_base_url = "http://127.0.0.1:8888")
+gen_update_models(provider = "unsloth")
+gen_txt("Summarize this note", service = "unsloth")
+```
 
 ## Native STT
 
@@ -299,6 +316,47 @@ A direct native CLI call is process-based: the executable loads the selected
 model for that invocation and exits. Persistent native model residency requires
 a server runtime; use the STT server adapter for that deployment model.
 
+
+## Native dialogue with Fish Audio Drama 3
+
+Built with Fish Audio. Use [audio.cpp](https://github.com/0xShug0/audio.cpp/blob/main/docs/models/fish_drama3.md)
+with the `fish_drama3` backend and a matching GGUF. The adapter was tested with
+`audiocpp_cli` 0.9.6 on Linux with Vulkan. The GGUF must declare architecture
+`audiocpp` and family `fish_drama3`. Use an absolute file path or the filename
+of a managed native model. Set `GENFLOW_AUDIOCPP_BIN` or pass `executable` to
+override the executable found on PATH. No weights are downloaded during inference.
+
+```r
+model <- path.expand("~/Downloads/drama-3-backbone-8bit-experts-Q2_K.gguf")
+gen_block_configuration("gen_tts", "local-native", model, resolve = TRUE)
+turns <- c(
+  "<|speaker:0|> Caio, você já se perdeu de propósito?",
+  "<|speaker:1|> Já. Só que eu chamei isso de viagem.",
+  "<|speaker:0|> [laughs] E pra onde você foi?"
+)
+result <- gen_tts(
+  paste(turns, collapse = " "), model = model, service = "local-native",
+  native_device = "vulkan", seed = 123L, threads = 10L, format = "wav",
+  model_options = list(cpu_expert_layers = 24L, text_chunk_size = 255L,
+                       context_length = 2048L, temperature = 0.9),
+  timeout_api = 1500
+)
+result$native
+```
+
+Use speaker IDs 0 through 15 within the text. A single call preserves the engine's
+conversation context. Put directions in square brackets. Voices are synthetic
+and their identities can vary between generations. This integration supports
+text-only synthesis with no reference recordings, separate instructions, named
+voices or speech-rate control. The adapter accepts up to 4096 characters with
+speaker tags included. Each call emits one WAV, MP3, AAC or Opus file.
+
+Increasing `cpu_expert_layers` lowers GPU memory demand. The sampling controls
+are `temperature`, `top_k` and `top_p`. The engine splits long text according to
+`text_chunk_size`. Each chunk has a separate `max_tokens` acoustic frame limit
+and must fit its text and history in `context_length`. Check
+`result$native$reached_limit` for a reported generation cutoff and listen to the
+ending. The timeout covers model loading, synthesis, conversion and validation.
 
 ## Native speech synthesis: VoxCPM2
 

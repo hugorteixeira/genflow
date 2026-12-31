@@ -1,0 +1,78 @@
+{
+  "type": "object",
+  "description": "No Drama 3, identifique cada voz no texto com <|speaker:0|> até <|speaker:15|>. Repita o marcador a cada troca de pessoa. Use [laughs] para indicar uma risada.",
+  "properties": {
+    "model_options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpu_expert_layers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40,
+          "default": 24,
+          "title": "Camadas de especialistas na CPU",
+          "description": "De 0 a 40. Aumentar esse valor reduz o uso de memória da placa de vídeo e pode tornar a geração mais lenta."
+        },
+        "context_length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144,
+          "default": 2048,
+          "title": "Tamanho do contexto",
+          "description": "Espaço para o texto, o histórico de falas e os quadros de áudio. Contextos maiores consomem mais memória."
+        },
+        "text_chunk_size": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 128,
+          "title": "Caracteres por trecho",
+          "description": "Orienta a divisão de textos longos. Trechos maiores podem ajudar a preservar a entonação de uma frase."
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1024,
+          "title": "Limite de quadros por trecho",
+          "description": "A fala usa cerca de 21,5 quadros por segundo. Um limite baixo pode cortar palavras."
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "default": 1,
+          "title": "Temperatura",
+          "description": "Controla a variação da fala. Valores menores favorecem as escolhas mais prováveis."
+        },
+        "top_p": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "default": 0.9,
+          "title": "Probabilidade acumulada (top-p)",
+          "description": "Filtra as alternativas pela soma de suas probabilidades. Use um valor maior que zero e até um."
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "default": 4097,
+          "title": "Alternativas por quadro (top-k)",
+          "description": "O padrão de 4097 mantém todas as alternativas após o filtro top-p. Um limite baixo pode causar silêncios longos."
+        }
+      }
+    },
+    "format": {"type": "string", "enum": ["wav", "mp3", "opus", "aac"]},
+    "executable": {"title": "Executável do audio.cpp", "description": "Caminho para audiocpp_cli com suporte a fish_drama3."},
+    "seed": {"description": "Semente de amostragem do Drama 3. O resultado também depende do motor e do hardware."},
+    "voice": {"enum": [null], "x-ui": {"disabled": true, "unsupported": true}},
+    "speed": {"enum": [null, 1], "x-ui": {"disabled": true, "unsupported": true}},
+    "steps": {"enum": [null], "x-ui": {"disabled": true, "unsupported": true}},
+    "instructions": {"enum": [null], "x-ui": {"disabled": true, "unsupported": true}},
+    "reference_audio": {"enum": [null], "x-ui": {"disabled": true, "unsupported": true}},
+    "reference_identity": {"enum": ["unknown"], "x-ui": {"disabled": true, "unsupported": true}},
+    "reference_consent": {"x-ui": {"disabled": true, "unsupported": true}},
+    "spoken_disclaimer": {"enum": [false], "x-ui": {"disabled": true, "unsupported": true}},
+    "marking_responsibility": {"x-ui": {"disabled": true, "unsupported": true}}
+  },
+  "additionalProperties": true
+}

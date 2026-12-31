@@ -5,6 +5,18 @@ test_that("scene ports, recipes and per-occurrence asset references travel toget
   doc <- list(format="genflow-composition",schema_version=1L,layout="timed",canvas=list(width=640L,height=360L),
     ignored=list(),parts=list(part))
   expect_true(gen_validate_call("scene",list(document=doc))$valid)
+  for (motion in c("pan_left", "pan_right", "pull_out", "push_in")) {
+    moving <- doc
+    moving$parts[[1]]$elements[[1]]$image_motion <- motion
+    expect_true(gen_validate_call("scene", list(document=moving))$valid)
+  }
+  moving$parts[[1]]$elements[[1]]$role <- "voice"
+  expect_false(gen_validate_call("scene", list(document=moving))$valid)
+  moving$parts[[1]]$elements[[1]]$role <- "image"
+  moving$parts[[1]]$elements[[1]]$image_motion <- "other"
+  expect_false(gen_validate_call("scene", list(document=moving))$valid)
+  expect_true(gen_validate_call("video.render", list(normalize_audio=TRUE))$valid)
+  expect_false(gen_validate_call("video.render", list(normalize_audio="true"))$valid)
   expect_equal(gen_block_ports("scene",list(document=doc),list(picture="asset:image",voice="asset:audio"))$ports$asset,"asset:json")
   expect_false(gen_block_ports("scene",list(document=doc),list(picture="asset:json"))$valid)
   expect_false(gen_block_ports("scene",inputs=list(vote="round:image"))$valid)

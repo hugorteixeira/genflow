@@ -112,8 +112,10 @@ diarization, chunking, and chunk-merge metadata.
    are accepted only at the normalization boundary. Never classify generated
    text by its prefix inside an adapter's successful response path.
 5. Add model catalog updater in `R/update_functions.R` when feasible.
-6. Add provider label/options in `R/agent_interface.R` (`.MODEL_PROVIDER_LABELS`).
-7. Update docs: `README.md`, roxygen comments, and generated man pages.
+6. Add a canonical monochrome 24x24 SVG icon at `inst/providers/icons/<provider>.svg`
+   (validated by `tests/testthat/test-provider-icons.R` and exposed via `gen_provider_icon()`).
+7. Add provider label/options in `R/agent_interface.R` (`.MODEL_PROVIDER_LABELS`).
+8. Update docs: `README.md`, roxygen comments, and generated man pages.
 
 ## Ollama Integration Blueprint (Local Models)
 ### Recommended MVP (text first)

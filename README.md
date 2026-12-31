@@ -315,6 +315,17 @@ speech <- gen_tts(
 )
 ```
 
+For a local [Drama 3 dialogue](inst/doc/local-inference.md#native-dialogue-with-fish-audio-drama-3),
+use an audio.cpp GGUF and keep the speaker turns in one request.
+
+```r
+episode <- gen_tts(
+  "<|speaker:0|> Você já se perdeu de propósito? <|speaker:1|> Já. Chamei de viagem.",
+  service = "local-native", model = "drama-3-backbone-8bit-experts-Q2_K.gguf",
+  format = "wav", native_device = "vulkan", timeout_api = 900
+)
+```
+
 For local VoxCPM2, set `service = "local-native"` and describe the voice with
 `instructions = "A young woman with a gentle and warm voice"`. Genflow formats
 the engine input automatically. Use `reference_audio` to reuse a character's
@@ -865,6 +876,63 @@ to browse a catalog for a piece. `gen_model_routes()` returns the roles,
 required inputs, adapter and evidence for each operation. `gen_model_match()`
 checks the complete set before execution. Refresh catalogs with `gen_update_models()`.
 Use `gen_refresh_model_schema()` to re-inspect a fal or Replicate model.
+
+### Local video with Vulkan
+
+Use [Wan 2.2 or FastWan](inst/doc/video.md#local-video-with-vulkan) for a silent
+MP4 from text or an initial image. HunyuanVideo 1.5 I2V requires an initial
+image and uses 480p. MiniMax H3 Ref2VA uses an image plus up to eight
+additional references in `add_img`. Pika H3 Flex takes six steps and HyperFlow H3
+Flash offers four, six or eight, plus an experimental three-step schedule.
+All three H3 profiles default to 1344 × 768 at 16:9. Pika also offers 832 × 480.
+MiniMax H3 accepts 4–15 seconds and HyperFlow and Pika accept 5–15 seconds.
+Use `gen_model_routes()` to inspect exact dimensions per aspect ratio.
+Install the engine and selected weights once. Inference
+runs on the selected Vulkan device without contacting a provider.
+
+```r
+clip <- gen_video("Wind gently moves the leaves in a sunlit garden",
+                  service = "local-native", image = "garden.png",
+                  duration_seconds = 2L, seed = 42L)
+clip$response_value
+```
+
+### Image to video on a private Modal deployment
+
+The `modal` service uses an authenticated Modal workspace and the Python SDK
+(tested with 1.6.3). Set `GENFLOW_MODAL_PYTHON` in the worker environment to
+the absolute path of the Python interpreter with that SDK. Authenticate the SDK
+as the worker user. Keep credentials out of workflow definitions.
+
+To set up your own app, run the following from the installed package's
+`system.file("scripts", package = "genflow")` directory, using the same SDK.
+These commands create private resources. Preparation downloads about 126 GB of
+public weights to a Modal Volume. Storage, compute and transfers may incur fees.
+
+```sh
+modal run genflow_modal_prepare.py
+modal deploy genflow_modal_wan.py
+```
+
+The deployed app scales to zero. Its default maximum is one H200. Set
+`GENFLOW_MODAL_MAX_CONTAINERS` at deployment to change the maximum.
+The model is Wan 2.2 I2V A14B with the four-step LightX2V 720p weights.
+The motion prompt and the single source image determine the seed. References are
+center-cropped to 16:9. A nominal five-second clip contains 81 frames at 16 fps
+(5.0625 seconds), silent H.264 at 1280 by 720.
+
+```r
+clip <- gen_video("Wind gently moves the leaves while the camera stays still.",
+                  image = "garden.png", service = "modal",
+                  duration_seconds = 5, resolution = "720p", aspect_ratio = "16:9")
+```
+
+Each submission starts a billable job. Keep the receipt returned by
+`gen_video_submit()` to poll and collect the same call. The app commits the
+MP4 to the private `genflow-wan-results-v1` volume before acknowledging it.
+Collection checks the SHA-256 digest before publishing. Collect promptly while
+Modal retains the call result. Downloading does not remove the remote copy.
+After verifying a local copy, manage retained files through your Modal workspace.
 
 ### Video with your own audio
 

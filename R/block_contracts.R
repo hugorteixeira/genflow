@@ -277,7 +277,7 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
     if (!is.null(failure)) errors <- c(errors,list(.gen_issue("nonportable_arguments","/args",conditionMessage(failure))))
   }
   # Ordered references may be supplied as an R character vector or JSON array.
-  if (block == "gen_img" && is.character(args[["add_img"]]) &&
+  if (block %in% c("gen_video", "gen_img") && is.character(args[["add_img"]]) &&
       is.null(dim(args$add_img)) && length(args$add_img) > 1L)
     args$add_img <- as.list(unname(args$add_img))
   if (block %in% c("content","transcribe","judge")) {
@@ -314,6 +314,10 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
       if (usable("h") && usable("y") && as.double(args$h) * args$y > 64e6)
         add("y", gen_error_message("image_native_pixels"), "image_native_pixels")
     }
+    if (usable("service") && identical(args$service,"openai") && usable("model") &&
+        !is.null(.gen_openai_image_profile(args$model)) && usable("y") && usable("h") &&
+        !.gen_openai_image_size_ok(args$y,args$h))
+      add("y",gen_error_message("image_openai_dimensions"),"image_openai_dimensions")
     if (isTRUE(check_capabilities) && usable("add_img") && length(args$add_img) && usable("service") && usable("model")) {
       spec <- .gen_image_reference_spec(args$service,args$model)
       if (!isTRUE(spec$supported)) add("add_img",gen_error_message("image_references_unsupported"),"image_references_unsupported") else
@@ -338,6 +342,11 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
       record <- .openai_record(args$model)
       if (!is.null(record) && !contract$studio$id %in% record$tags)
         add("model", gen_error_message("unsupported_model_inputs"), "unsupported_model_inputs")
+    }
+    if (args$service == "local-native" && block == "gen_video" && usable("add_img")) {
+      limit <- .gen_native_video_profiles[[args$model]]$references
+      if (!is.null(limit) && length(args$add_img) >= limit)
+        add("add_img", gen_error_message("image_reference_limit", list(limit = limit)), "image_reference_limit")
     }
     if (args$service == "local-native" && block %in% c("gen_img", "gen_sfx", "gen_music")) strict <- TRUE
     if(strict) {

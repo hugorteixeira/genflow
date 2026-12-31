@@ -37,6 +37,9 @@
     "claude" = "anthropic",
     "llama-cpp" = "llamacpp",
     "llama_cpp" = "llamacpp",
+    "unsloth-studio" = "unsloth",
+    "unsloth_studio" = "unsloth",
+    "unslothstudio" = "unsloth",
     "samba-nova" = "sambanova",
     "samba_nova" = "sambanova",
     "togetherai" = "together",
@@ -273,6 +276,11 @@
     max_tokens <- as.integer(max_tokens)
   }
 
+  icon_spec <- .genflow_normalize_icon_spec(
+    config$icon_spec %||% config$icon,
+    strict = isTRUE(strict)
+  )
+
   list(
     id = id,
     label = label,
@@ -293,7 +301,8 @@
     supports_plugins = supports_plugins,
     reasoning_field = reasoning_field,
     plugins_field = plugins_field,
-    max_tokens = max_tokens
+    max_tokens = max_tokens,
+    icon_spec = icon_spec
   )
 }
 
@@ -624,6 +633,8 @@
 #' @param reasoning_field Optional payload field for reasoning, e.g. `"reasoning"`.
 #' @param plugins_field Optional payload field for plugins/extensions.
 #' @param max_tokens Optional max tokens sent as `max_tokens`.
+#' @param icon Optional canonical icon reference: a built-in provider id (e.g.
+#'   `"local-openai"`) or path to a validated monochrome `.svg` file.
 #' @param overwrite Logical; overwrite existing custom provider with same id.
 #'
 #' @return Invisibly returns the normalized provider configuration.
@@ -658,6 +669,7 @@ set_provider_openai_compat <- function(id,
                                        reasoning_field = NULL,
                                        plugins_field = NULL,
                                        max_tokens = NULL,
+                                       icon = NULL,
                                        overwrite = TRUE) {
   cfg <- .genflow_normalize_custom_provider_config(
     config = list(
@@ -680,7 +692,8 @@ set_provider_openai_compat <- function(id,
       supports_plugins = supports_plugins,
       reasoning_field = reasoning_field,
       plugins_field = plugins_field,
-      max_tokens = max_tokens
+      max_tokens = max_tokens,
+      icon = icon
     ),
     strict = TRUE
   )
@@ -704,7 +717,9 @@ set_provider_openai_compat <- function(id,
 #'
 #' @return Data frame with provider metadata. `catalog_update` indicates whether
 #'   [gen_update_models()] has a catalog adapter for that provider; it does not
-#'   assert endpoint reachability or the presence of credentials.
+#'   assert endpoint reachability or the presence of credentials. `has_icon` and
+#'   `icon_sha256` report availability and content digest of the canonical SVG
+#'   icon returned by [gen_provider_icon()].
 #' @examples
 #' list_providers()
 #' @export
@@ -713,6 +728,7 @@ list_providers <- function(include_builtin = TRUE, include_custom = TRUE) {
 
   if (isTRUE(include_builtin)) {
     labels <- .genflow_builtin_provider_labels()
+    builtin_icons <- lapply(names(labels), function(id) .genflow_provider_icon_descriptor(id))
     rows[[length(rows) + 1L]] <- data.frame(
       id = names(labels),
       label = unname(labels),
@@ -723,6 +739,8 @@ list_providers <- function(include_builtin = TRUE, include_custom = TRUE) {
       default_model = NA_character_,
       catalog_update = vapply(names(labels), function(id)
         !is.null(.genflow_provider_registry()[[id]]$catalog_function), logical(1)),
+      has_icon = vapply(builtin_icons, Negate(is.null), logical(1)),
+      icon_sha256 = vapply(builtin_icons, function(ic) if (is.null(ic)) NA_character_ else ic$sha256, character(1)),
       stringsAsFactors = FALSE
     )
   }
@@ -731,6 +749,7 @@ list_providers <- function(include_builtin = TRUE, include_custom = TRUE) {
     providers <- .genflow_load_custom_providers()
     if (length(providers)) {
       rows[[length(rows) + 1L]] <- do.call(rbind, lapply(providers, function(cfg) {
+        ic <- .genflow_provider_icon_descriptor(cfg$id, custom_cfg = cfg)
         data.frame(
           id = cfg$id,
           label = cfg$label %||% cfg$id,
@@ -740,6 +759,8 @@ list_providers <- function(include_builtin = TRUE, include_custom = TRUE) {
           model_env = cfg$model_env %||% "",
           default_model = cfg$default_model %||% "",
           catalog_update = TRUE,
+          has_icon = !is.null(ic),
+          icon_sha256 = if (is.null(ic)) NA_character_ else ic$sha256,
           stringsAsFactors = FALSE
         )
       }))
@@ -756,6 +777,8 @@ list_providers <- function(include_builtin = TRUE, include_custom = TRUE) {
       model_env = character(),
       default_model = character(),
       catalog_update = logical(),
+      has_icon = logical(),
+      icon_sha256 = character(),
       stringsAsFactors = FALSE
     ))
   }
@@ -770,7 +793,8 @@ list_providers <- function(include_builtin = TRUE, include_custom = TRUE) {
 #'
 #' @param id Provider id.
 #'
-#' @return A list describing the provider.
+#' @return A list describing the provider, including `capabilities` and
+#'   canonical `icon` metadata from [gen_provider_icon()].
 #' @examples
 #' get_provider("openai")
 #' @export
@@ -779,6 +803,7 @@ get_provider <- function(id) {
   custom_cfg <- .genflow_get_custom_provider(id_norm)
   if (!is.null(custom_cfg)) {
     custom_cfg$capabilities <- gen_capabilities(id_norm)
+    custom_cfg["icon"] <- list(.genflow_provider_icon_descriptor(id_norm, custom_cfg = custom_cfg))
     return(custom_cfg)
   }
 
@@ -788,7 +813,8 @@ get_provider <- function(id) {
       id = id_norm,
       label = builtins[[id_norm]],
       kind = "builtin",
-      capabilities = gen_capabilities(id_norm)
+      capabilities = gen_capabilities(id_norm),
+      icon = .genflow_provider_icon_descriptor(id_norm)
     ))
   }
 

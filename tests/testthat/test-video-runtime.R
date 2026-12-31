@@ -17,6 +17,31 @@ video_files <- function() {
   processx::run('ffmpeg',c('-v','error','-loop','1','-i',image,'-i',audio,'-t','1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p','-c:a','aac',video))
   list(image=image,audio=audio,video=video)
 }
+test_that("retimed plan and scene audio retain their scheduled start after trimming", {
+  f <- video_files()
+  tone <- function(id, role, start) list(id=id, role=role, name=id, asset_id="tone",
+    start_ms=start, duration_ms=400L, in_ms=450L, speed_percent=92L, volume=80L,
+    audio_fades=list(in_ms=12L, out_ms=24L), x=50L, y=50L, width=100L,
+    linked=FALSE, edited=list())
+  scene <- list(format="genflow-composition", schema_version=1L, layout="timed",
+    canvas=list(width=320L, height=180L), ignored=list(),
+    parts=list(list(id="p", name="Cut", minimum_ms=2400L, ignored=list(), edited=list(),
+                    elements=list(tone("second_take","voice",750L)))),
+    elements=list(tone("bed","music",1600L)))
+  result <- gen_video_render(scene, assets=list(tone=f$audio), fps=25L, quality="draft",
+                             persist=FALSE, directory=withr::local_tempdir())
+  pcm <- withr::local_tempfile()
+  processx::run("ffmpeg",c("-v","error","-y","-i",result$response_value,"-vn",
+                           "-ar","8000","-ac","1","-f","s16le",pcm))
+  samples <- readBin(pcm, "integer", n=8L*2400L, size=2L, endian="little")
+  rms <- function(from, to) sqrt(mean(as.numeric(samples[(from*8+1):(to*8)])^2))
+  expect_lt(rms(0,600), 10)
+  expect_gt(rms(800,1050), 100)
+  expect_lt(rms(1250,1500), 10)
+  expect_gt(rms(1650,1900), 100)
+  expect_lt(rms(2100,2300), 10)
+})
+
 test_that('Fal submits exact local media once and separates polling and collection', {
   f <- video_files();calls <- list()
   http <- function(service,method,url,body=NULL,timeout=60,...) {
@@ -108,7 +133,10 @@ test_that('direct, agent and batch calls share the video transport', {
 })
 test_that('qualified video choices and defaults come from the contract', {
   contract<-gen_block_contracts('gen_video')
-  expect_length(contract$studio$models,3)
+  local <- vapply(contract$studio$models, function(x) x$service == "local-native", logical(1))
+  expect_setequal(vapply(contract$studio$models[local], function(x) x$model, character(1)),
+                  names(genflow:::.gen_native_video_profiles))
+  expect_length(contract$studio$models[!local], 4)
   call<-gen_validate_call('gen_video',list(prompt='Move',image='scene.png',audio='voice.wav',service='replicate'))
   expect_true(call$valid);expect_identical(call$args$model,'wan-video/wan-2.2-s2v')
   d<-tempfile();dir.create(d)
@@ -176,7 +204,13 @@ test_that('video.render contract and gen_video_render support multi-scene compos
   )
   assets <- list(img_blue = f$image, img_red = red, aud1 = f$audio)
 
-  mp4 <- gen_video_render(list(scene1, scene2), assets = assets, format = 'mp4', resolution = 'scene', fps = 24L, quality = 'draft', burn_subtitles = TRUE, persist = FALSE)
+  # Mix one scene-level track, followed by a scene using the plan directly.
+  # Both must survive early cleanup of the merged scene's scratch files.
+  moving <- scene1
+  moving$parts[[1]]$elements[[1]]$image_motion <- 'push_in'
+  moving$elements <- list(scene2$parts[[1]]$elements[[2]])
+  mp4 <- gen_video_render(list(moving, scene2), assets = assets, format = 'mp4', resolution = 'scene',
+    fps = 24L, quality = 'draft', burn_subtitles = TRUE, normalize_audio = TRUE, persist = FALSE)
   expect_identical(mp4$status_api, 'SUCCESS')
   expect_true(mp4$video$has_audio)
   expect_identical(mp4$video$width, 320L)

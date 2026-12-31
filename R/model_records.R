@@ -1,6 +1,6 @@
 # A service and its exact request ID identify a catalog item. An alias is
 # metadata, never a replacement for the ID sent to the provider.
-.gen_routed_services <- c("openrouter", "gemini", "qwencloud", "fal", "replicate")
+.gen_routed_services <- c("modal", "openrouter", "gemini", "qwencloud", "fal", "replicate")
 .gen_server_stt <- c("assemblyai", "cloudflare", "voicegain", "local-openai")
 
 # Operations and input roles are distinct. In particular, accepting a reference
@@ -36,7 +36,7 @@
 
 # Older chat catalogs contain a coarse type, often assigned from a name.
 # Never promote a name match or adapter-wide vision flag to a verified tag.
-.gen_simple_routes <- function(ctx, model, type, info) {
+.gen_simple_routes <- function(ctx, model, type, info, native_path = NULL) {
   service <- ctx$service
   source <- "catalog.type"
   make <- function(op, output, inputs = character(), required = character()) {
@@ -50,6 +50,8 @@
     if (type == "STT") return(list(.gen_stt_route(service, "native.inventory")))
     if (type == "TTS") {
       source <- "native.inventory"
+      if (.gen_is_drama3(if (nzchar(native_path %||% "")) native_path else model))
+        return(make("audio.speak", "audio"))
       return(make("audio.speak", "audio", "reference_audio"))
     }
     return(list())
@@ -79,7 +81,7 @@
   if (service == "groq" && (type == "STT" || model %in% c("whisper-large-v3", "whisper-large-v3-turbo") ||
       (type == "Audio" && grepl("(^|/)whisper-", model, ignore.case = TRUE))))
     return(list(.gen_stt_route(service, "catalog.speech")))
-  if (!service %in% c("hf", "anthropic", "ollama", "llamacpp", names(.GENFLOW_COMPAT_SPECS)) &&
+  if (!service %in% c("hf", "anthropic", "ollama", "llamacpp", "unsloth", names(.GENFLOW_COMPAT_SPECS)) &&
       is.null(ctx$custom)) return(list())
   features <- info$features
   if ("nonchat" %in% features) return(list())
@@ -142,6 +144,8 @@
   }
   if (service == "local-native" && identical(model, .gen_flux3_id)) {
     type <- "Image"
+  } else if (service == "local-native" && model %in% names(.gen_native_video_profiles)) {
+    type <- "Video"
   } else if (service == "local-native" && is.null(.gen_native_sound[[model]])) {
     native_path <- native_path %||% tryCatch(.genflow_crispasr_managed_model(model), error = function(e) "")
     if (nzchar(native_path)) type <- .gen_native_model_type(native_path)
@@ -149,7 +153,7 @@
   routes <- .gen_effective_routes(service, model, info$routes, ctx$directory, ctx$details)
   if (!length(routes) && !service %in% c(.gen_routed_services, "openai")) {
     info$task <- info$task %||% ""
-    routes <- .gen_simple_routes(ctx, model, type, info)
+    routes <- .gen_simple_routes(ctx, model, type, info, native_path)
   }
   frozen <- getOption("genflow.model_routes")
   if (identical(frozen$service, service) && identical(frozen$model, model)) routes <- frozen$routes

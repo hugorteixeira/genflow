@@ -11,7 +11,8 @@ gen_local_config(config = NULL, ..., path = NULL, save = TRUE)
 
 \item{...}{Named settings to update. Supported names include
 \code{ollama_base_url}, \code{ollama_model}, \code{llamacpp_base_url},
-\code{llamacpp_model}, \code{stt_server_base_url}, \code{stt_server_model},
+\code{llamacpp_model}, \code{unsloth_base_url}, \code{unsloth_model},
+\code{stt_server_base_url}, \code{stt_server_model},
 \code{stt_native_engine}, \code{stt_native_crispasr_executable},
 \code{stt_native_moss_transcribe_executable}, \code{stt_native_executable},
 \code{stt_native_model},

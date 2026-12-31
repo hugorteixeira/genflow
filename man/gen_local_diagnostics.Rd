@@ -19,8 +19,8 @@ gen_local_diagnostics(
 \item{timeout}{Numeric timeout in seconds for each subprocess or HTTP probe.}
 
 \item{adapters}{Optional local adapter id or character vector to check.
-Supported ids are \code{"ollama"}, \code{"llamacpp"}, \code{"local-native"}, and
-\code{"local-openai"}. The default checks all adapters.}
+Supported ids are \code{"ollama"}, \code{"llamacpp"}, \code{"unsloth"}, \code{"local-native"},
+and \code{"local-openai"}. The default checks all adapters.}
 }
 \value{
 A data frame with \code{component}, \code{status}, and \code{detail} columns.

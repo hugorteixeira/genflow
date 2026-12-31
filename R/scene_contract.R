@@ -42,6 +42,8 @@
           !integer_in(e$in_ms,0,.Machine$integer.max) || !integer_in(e$x,0,100) || !integer_in(e$y,0,100) ||
           !integer_in(e$width,1,100) || !integer_in(e$volume,0,100) ||
           (!is.null(e$speed_percent) && !integer_in(e$speed_percent,25,400)) ||
+          (!is.null(e$image_motion) && (!e$role %in% c("image","character") ||
+            !.gen_scalar(e$image_motion) || !e$image_motion %in% .gen_image_motions)) ||
           !keys(e$edited) || !is.logical(e$linked) || length(e$linked)!=1L || is.na(e$linked) ||
           (isTRUE(e$linked) && !key(e[["source"]])) ||
           (e$role %in% c("text","title","caption") && !.gen_scalar(e$text)) ||

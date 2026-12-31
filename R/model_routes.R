@@ -9,6 +9,24 @@
 .gen_video_routes <- function(service, model) {
   make <- function(inputs=character(), required=character(), limits=list())
     .gen_route("video.generate", inputs, "video", required, service, model, limits=limits)
+  if (service == "modal" && identical(model, .gen_modal_model))
+    return(list(make("image", "image", limits = list(max_images = 1L, durations = list(5L),
+      resolutions = list("720p"), aspect_ratios = list("16:9")))))
+  if (service == "local-native" && model %in% names(.gen_native_video_profiles)) {
+    profile <- .gen_native_video_profiles[[model]]
+    refs <- !is.null(profile$references)
+    required <- if (isTRUE(profile$first_frame) || refs) "image" else character()
+    limits <- list(max_images = profile$references %||% 1L, durations = as.list(profile$durations),
+      resolutions = as.list(profile$resolutions),
+      aspect_ratios = as.list(profile$aspect_ratios %||% c("16:9", "9:16", "1:1", "4:3", "3:4")))
+    if (!is.null(profile$canvases)) {
+      limits$canvases <- lapply(profile$canvases, function(sizes)
+        lapply(sizes, function(x) list(width = x[1L], height = x[2L])))
+      limits$defaults <- list(resolution = profile$resolutions[[1L]], aspect_ratio = "16:9",
+                              duration_seconds = profile$default_duration, fps = profile$fps)
+    }
+    return(list(make(c("image", if (refs) "add_img"), required, limits)))
+  }
   if (service=="fal" && model %in% c("fal-ai/kling-video/ai-avatar/v2/standard","fal-ai/kling-video/ai-avatar/v2/pro"))
     return(list(make(c("image","audio"),c("image","audio"),list(max_seconds=300))))
   if (service=="replicate" && model=="wan-video/wan-2.2-s2v")
@@ -124,7 +142,7 @@
   if (service == "local-native" && model == .gen_flux3_id)
     return(list(.gen_route("image.generate", "add_img", "image", transport = service, source = model,
       limits = list(min_images = 0L, max_images = .gen_flux3_max_refs, dimension_multiple = 16L))))
-  if (service == "local-native") return(.gen_native_sound_routes(model))
+  if (service == "local-native") return(c(.gen_native_sound_routes(model), .gen_video_routes(service, model)))
   if (model %in% .stt_file_models[[service]]) {
     source <- if (service == "gemini") paste0("https://generativelanguage.googleapis.com/v1beta/models/",model) else
       .gen_openrouter_catalog_url("transcription")
@@ -420,8 +438,9 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
     df <- data.frame(service = service, model = unlist(ids, use.names = FALSE),
                      type = rep(c("SFX", "Music"), lengths(ids)), pricing = "", description = "", source_file = "")
   }
-  if (service == "local-native" && operation %in% c("audio.music", "audio.sfx", "image.generate")) {
-    native <- if (operation == "image.generate") .gen_native_image_catalog() else .gen_native_sound_catalog()
+  if (service == "local-native" && operation %in% c("audio.music", "audio.sfx", "video.generate", "image.generate")) {
+    native <- switch(operation, image.generate = .gen_native_image_catalog(),
+      video.generate = .gen_native_video_catalog(), .gen_native_sound_catalog())
     native$source_file <- ""
     df <- rbind(native, df[!df$model %in% native$model, , drop = FALSE])
   }
