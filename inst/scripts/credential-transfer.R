@@ -8,7 +8,7 @@ result <- tryCatch({
   close(input)
   stopifnot(length(data) <= 300000L)
   req <- jsonlite::parse_json(rawToChar(data), simplifyVector = FALSE)
-  genflow::gen_credential_transfer(req, args[[1L]])
+  genflow::gen_credential_transfer(req, args[[1L]], allow_save = TRUE)
 }, error = function(e) {
   code <- if (inherits(e, "genflow_error")) e$diagnostic$code else NULL
   list(error = if (identical(code, "credential_archive_conflict")) "conflict" else

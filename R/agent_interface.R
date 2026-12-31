@@ -1842,6 +1842,7 @@ server <- function(input, output, session) {
   )
 
   credentials_state <- reactiveValues(
+    providers = .DEFAULT_MODEL_SERVICE,
     status = "",
     modal_provider = NULL,
     import_values = NULL,
@@ -2077,17 +2078,28 @@ server <- function(input, output, session) {
 
   refresh_credential_selectors <- function(preferred_provider = NULL) {
     choices <- credential_provider_choices()
+    credentials_state$providers <- unname(choices)
     current <- preferred_provider %||% isolate(input$credentials_provider) %||% .DEFAULT_MODEL_SERVICE
     if (!length(choices)) {
       current <- ""
-    } else if (!nzchar(current) || !current %in% unname(choices)) {
-      current <- unname(choices[[1]])
+    } else if (!isTRUE(current %in% unname(choices))) {
+      current <- if (.DEFAULT_MODEL_SERVICE %in% choices) .DEFAULT_MODEL_SERVICE else unname(choices[[1]])
     }
     updateSelectInput(session, "credentials_provider", choices = choices, selected = current)
   }
 
+  # Selectize sends an empty value before the server populates its options.
+  # A removed custom provider may also be stale for one Shiny flush.
+  selected_credential_provider <- function(value = input$credentials_provider) {
+    choices <- credentials_state$providers
+    if (isTRUE(value %in% choices)) return(value)
+    if (.DEFAULT_MODEL_SERVICE %in% choices) return(.DEFAULT_MODEL_SERVICE)
+    req(length(choices) > 0L)
+    choices[[1L]]
+  }
+
   refresh_credentials_status <- function(provider = NULL) {
-    provider <- provider %||% isolate(input$credentials_provider) %||% .DEFAULT_MODEL_SERVICE
+    provider <- selected_credential_provider(provider %||% isolate(input$credentials_provider))
     status <- gen_credentials(provider)$fields
     active_count <- if (nrow(status)) sum(status$active) else 0L
     detected_count <- if (nrow(status)) sum(status$detected & !status$active) else 0L
@@ -3241,17 +3253,17 @@ server <- function(input, output, session) {
   })
 
   observeEvent(input$credentials_edit, {
-    provider <- input$credentials_provider %||% .DEFAULT_MODEL_SERVICE
+    provider <- selected_credential_provider()
     show_credentials_modal(provider)
   })
 
   observeEvent(input$credentials_import, {
-    provider <- input$credentials_provider %||% .DEFAULT_MODEL_SERVICE
+    provider <- selected_credential_provider()
     show_credentials_import_modal(provider)
   })
 
   observeEvent(input$credentials_delete, {
-    provider <- input$credentials_provider %||% .DEFAULT_MODEL_SERVICE
+    provider <- selected_credential_provider()
     show_credentials_delete_modal(provider)
   })
 
@@ -3642,7 +3654,7 @@ server <- function(input, output, session) {
   })
 
   output$credentials_status_ui <- renderUI({
-    credential_status_ui(input$credentials_provider %||% .DEFAULT_MODEL_SERVICE)
+    credential_status_ui(selected_credential_provider())
   })
 
   output$credentials_status <- renderText({

@@ -1,3 +1,10 @@
+# genflow 0.0.65
+
+- Keep the Shiny manager connected while the provider selector initializes
+  or a previously selected provider is removed.
+- Let administrator interfaces save selected built-in provider keys directly
+  with the same lock and revision checks used for encrypted imports.
+
 # genflow 0.0.64
 
 - Transfer selected provider keys with password-protected `.gfcred` files.

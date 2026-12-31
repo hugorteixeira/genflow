@@ -62,6 +62,31 @@ test_that("transfer adapter rejects extra paths and exposes only approved metada
   expect_identical(readLines(origin), readLines(dest))
 })
 
+test_that("direct administrator updates are scoped, atomic and opt-in", {
+  path <- tempfile()
+  writeLines(c("OTHER=untouched", "FAL_API_KEY=old"), path)
+  submit <- function(...) gen_credential_transfer(list(...), path, allow_save = TRUE)
+  info <- submit(action = "fields")
+  fields <- vapply(info$fields, "[[", "", "env")
+  expect_true(all(c("FAL_API_KEY", "OPENAI_API_KEY") %in% fields))
+  expect_false(any(c("PATH", "OPENAI_BASE_URL", "GITHUB_PAT") %in% fields))
+  expect_identical(fields[vapply(info$fields, "[[", FALSE, "exists")], "FAL_API_KEY")
+  values <- list(OPENAI_API_KEY = "new", FAL_API_KEY = "replace")
+  req <- list(action = "save", values = values, revision = info$revision, overwrite = TRUE)
+  expect_error(gen_credential_transfer(req, path), class = "genflow_error")
+  for (bad in list(list(PATH = "/tmp"), list(FAL_API_KEY = "a\nb"), list(FAL_API_KEY = ""),
+                   list(OPENAI_BASE_URL = "https://example.test"), list(FAL_API_KEY = list("a")))) {
+    expect_error(submit(action = "save", values = c(list(GROQ_API_KEY = "not-saved"), bad),
+      revision = info$revision, overwrite = TRUE), class = "genflow_error")
+  }
+  expect_error(submit(action = "save", values = values, revision = info$revision, overwrite = FALSE),
+    class = "genflow_error")
+  expect_identical(readLines(path), c("OTHER=untouched", "FAL_API_KEY=old"))
+  expect_identical(do.call(submit, req), list(saved = 2L))
+  expect_identical(readLines(path), c("OTHER=untouched", "FAL_API_KEY=replace", "OPENAI_API_KEY=new"))
+  expect_error(do.call(submit, req), class = "genflow_error")
+})
+
 test_that("Shiny can preview and selectively apply encrypted fields", {
   dst <- tempfile()
   src <- tempfile()

@@ -15,7 +15,7 @@ gen_export_credentials(
 
 gen_preview_credentials(archive = NULL, password = NULL, path = NULL)
 
-gen_credential_transfer(request, path)
+gen_credential_transfer(request, path, allow_save = FALSE)
 }
 \arguments{
 \item{selection}{Explicit vector of field names returned by the preview.}
@@ -30,6 +30,11 @@ gen_credential_transfer(request, path)
 
 \item{request}{Named list with action (list, export, preview, import) and
 the corresponding fields. A server must supply the fixed path separately.}
+
+\item{allow_save}{Enable the administrator's fields and save operations.
+The fields operation returns eligible names, presence and revision. Save
+accepts a named list of values, revision and a logical overwrite flag.
+The caller must never log or persist the request.}
 }
 \value{
 Export returns encrypted text. Preview returns a list of fields with

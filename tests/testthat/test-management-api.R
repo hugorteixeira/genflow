@@ -259,7 +259,11 @@ test_that("Shiny credential operations consume the public API without retaining 
     .genflow_crispasr_inventory = function(...) genflow:::.genflow_crispasr_empty_inventory(),
     .package = "genflow")
   shiny::testServer(genflow:::server, {
-    session$flushReact()
+    session$setInputs(credentials_provider = "")
+    expect_identical(selected_credential_provider(), "openai")
+    expect_match(output$credentials_status, "Active variables")
+    session$setInputs(credentials_provider = "removed-provider")
+    expect_identical(selected_credential_provider(), "openai")
     session$setInputs(credentials_provider = "openai", credentials_edit = 1L)
     session$setInputs(credential_value_OPENAI_API_KEY = "shiny-secret-value", credentials_save = 1L)
     expect_identical(calls[["save"]], 1L)

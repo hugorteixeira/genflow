@@ -111,14 +111,18 @@ gen_preview_credentials <- function(archive = NULL, password = NULL, path = NULL
                                 overwrite, expected_revision) {
   values <- .gen_archive_open(archive, password)
   vars <- .gen_archive_selection(selection, names(values))
+  .gen_archive_save(values[vars], path, backup, set_session, overwrite, expected_revision)
+}
+
+.gen_archive_save <- function(values, path, backup, set_session, overwrite, expected_revision) {
   .gen_management_flag(overwrite, "overwrite")
   .gen_management_string(expected_revision, "expected_revision")
   guard <- function(target) {
     state <- .gen_archive_state(target)
     if (!identical(state$revision, expected_revision) ||
-        (!overwrite && any(vars %in% names(state$values)))) .gen_archive_error(TRUE)
+        (!overwrite && any(names(values) %in% names(state$values)))) .gen_archive_error(TRUE)
   }
-  .genflow_save_credentials(unlist(values[vars], use.names = TRUE),
+  .genflow_save_credentials(unlist(values, use.names = TRUE),
     path = .gen_management_path(path), backup = .gen_management_flag(backup, "backup"),
     set_session = .gen_management_flag(set_session, "set_session"), guard = guard)
 }
@@ -126,19 +130,39 @@ gen_preview_credentials <- function(archive = NULL, password = NULL, path = NULL
 #' @rdname gen_export_credentials
 #' @param request Named list with action (list, export, preview, import) and
 #'   the corresponding fields. A server must supply the fixed path separately.
+#' @param allow_save Enable the administrator's fields and save operations.
+#'   The fields operation returns eligible names, presence and revision. Save
+#'   accepts a named list of values, revision and a logical overwrite flag.
+#'   The caller must never log or persist the request.
 #' @return The adapter returns only preview metadata, encrypted text or a count.
 #'   Callers must authenticate and authorize the administrator before dispatch.
 #' @export
-gen_credential_transfer <- function(request, path) .gen_management({
+gen_credential_transfer <- function(request, path, allow_save = FALSE) .gen_management({
   .gen_management_string(path, "path")
   .gen_management_assert(is.list(request) && !anyDuplicated(names(request)) &&
       .gen_scalar(request[["action"]]), "request")
   action <- request[["action"]]
   keys <- switch(action, list = character(), preview = c("archive", "password"),
+    fields = if (isTRUE(allow_save)) character(),
+    save = if (isTRUE(allow_save)) c("values", "revision", "overwrite"),
     export = c("password", "selection", "revision"),
     import = c("password", "selection", "archive", "revision", "overwrite"), NULL)
   .gen_management_assert(!is.null(keys) && setequal(names(request), c("action", keys)), "request")
   if (action == "list") return(gen_preview_credentials(path = path))
+  if (action == "fields") {
+    state <- .gen_archive_state(path)
+    specs <- .gen_archive_specs()
+    fields <- lapply(seq_len(nrow(specs)), function(i) {
+      list(env = specs$env[i], provider = specs$provider_label[i],
+        exists = specs$env[i] %in% names(state$values))
+    })
+    return(list(fields = fields, revision = state$revision))
+  }
+  if (action == "save") {
+    values <- .gen_archive_validate(request$values)
+    .gen_archive_save(values, path, TRUE, FALSE, request$overwrite, request$revision)
+    return(list(saved = length(values)))
+  }
   if ("archive" %in% keys) .gen_management_assert(.gen_scalar(request$archive), "archive")
   if (action == "preview") return(gen_preview_credentials(request$archive, request$password, path))
   .gen_management_string(request$revision, "revision")
