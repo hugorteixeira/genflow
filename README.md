@@ -319,7 +319,14 @@ For a custom root, set `GENFLOW_SDCPP_IMAGE_MODELS_DIR` (image only) or
 `GENFLOW_SDCPP_MODELS_DIR` (shared with video). Flat directories also work.
 Host settings `GENFLOW_SDCPP_BACKEND` and `GENFLOW_SDCPP_MAX_VRAM` default to
 `vulkan0` and 10 GiB. Use `gen_model_choices("local-native", "image.generate")`
-for the current installation status.
+for the current installation status. A compatible build can also select
+a local device such as `cuda0`, `metal` or `cpu` in `GENFLOW_SDCPP_BACKEND`.
+Use a device that appears in `sd-cli --list-devices`. For discovery without
+downloading models, refreshing catalogs or starting inference, call
+`gen_native_media()$models`. The result lists complete local image and
+video profiles. An application may use a personal worker address in its
+portable definition. Direct calls to `gen_img()` and `gen_video()` always
+use the native model ID on the computer that runs inference.
 
 ### Cloud speech-to-text
 

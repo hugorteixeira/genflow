@@ -145,7 +145,7 @@
       sprintf("%d–%d s", min(profile$durations), max(profile$durations)),
       paste(profile$resolutions, collapse = "/"), sep = " · ")
     row <- data.frame(service = "local-native", model = model, type = "Video", pricing = "",
-      description = paste("stable-diffusion.cpp · Vulkan ·", info))
+      description = paste("stable-diffusion.cpp ·", runtime$backend, "·", info))
     if (installed_only && !is.null(runtime$problem)) row[FALSE, , drop = FALSE] else row
   })
   do.call(rbind, rows)

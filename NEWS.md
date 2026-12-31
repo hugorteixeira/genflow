@@ -1,3 +1,11 @@
+# genflow 0.0.66
+
+- List ready local image and video profiles with `gen_native_media()`. Hosts
+  may select CUDA, Vulkan, Metal or CPU on a compatible sd-cli build.
+- Validate local media definitions routed to a personal worker against the
+  same model rules as the corresponding native profile. Direct generators
+  still require the actual local model ID.
+
 # genflow 0.0.65
 
 - Keep the Shiny manager connected while the provider selector initializes

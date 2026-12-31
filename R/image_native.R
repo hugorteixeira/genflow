@@ -41,7 +41,7 @@
 .gen_native_image_catalog <- function(installed_only = FALSE) {
   runtime <- .gen_native_image_runtime()
   row <- data.frame(service = "local-native", model = .gen_flux3_id, type = "Image", pricing = "",
-    description = runtime$problem %||% paste("FLUX 3 Image Klein Q8 · stable-diffusion.cpp · Vulkan",
+    description = runtime$problem %||% paste("FLUX 3 Image Klein Q8", "stable-diffusion.cpp", runtime$backend,
       "Texto ou até 10 imagens de referência · 16 passos por padrão", sep = " · "))
   if (installed_only && !is.null(runtime$problem)) row[FALSE, , drop = FALSE] else row
 }

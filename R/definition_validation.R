@@ -85,6 +85,11 @@ gen_validate_agent_definition <- function(body, check_capabilities = TRUE, purpo
   if (!.gen_object(params)) return(finish(contract))
   args <- params
   if (isTRUE(contract$studio$available)) for (key in intersect(names(body),c("service","model"))) args[key] <- body[key]
+  # Resolve a worker address for contract validation only. Persist the
+  # destination, and never retarget a generator call to the current machine.
+  profile <- .gen_media_profile(args$service, args$model, contract$id)
+  addressed <- !identical(profile, args$model)
+  if (addressed) args$model <- profile
   # Optional bindable fields may be authored literally or supplied by the graph.
   bindings <- unlist(contract$studio$bindings,use.names=FALSE)
   for (key in bindings) if (is.null(args[[key]])) args[key] <- NULL
@@ -107,7 +112,9 @@ gen_validate_agent_definition <- function(body, check_capabilities = TRUE, purpo
   if (check_capabilities && !is.null(body$fixture)) add("fixture_disabled","/fixture",gen_error_message("fixture_disabled"))
   body$contract_version <- contract$version
   body$parameters <- checked$args[setdiff(names(checked$args),owned)]
-  if (isTRUE(contract$studio$available)) for (key in intersect(c("service","model"),names(checked$args))) body[key] <- checked$args[key]
+  if (isTRUE(contract$studio$available)) for (key in intersect(c("service","model"),names(checked$args))) {
+    if (key != "model" || !addressed) body[key] <- checked$args[key]
+  }
   finish(contract)
 }
 

@@ -222,7 +222,7 @@ gen_block_configuration <- function(block, service, model = NULL, version = NULL
   .gen_management_assert(.gen_object(parameters), "parameters")
   props <- contract$arguments$properties
   args <- parameters; args$service <- service
-  if (!is.null(model)) args$model <- model
+  if (!is.null(model)) args$model <- .gen_media_profile(service, model, block)
   args <- .gen_argument_defaults(.gen_apply_defaults(args, contract$arguments), contract)
   if (resolve && "parameter_schema" %in% names(props) && is.null(parameters$parameter_schema)) {
     args$parameter_schema <- gen_resolve_parameter_schema(args$service, args$model, block, directory = directory)
