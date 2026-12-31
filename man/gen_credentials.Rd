@@ -19,7 +19,11 @@ gen_import_credentials(
   selection,
   path = NULL,
   backup = TRUE,
-  set_session = TRUE
+  set_session = TRUE,
+  archive = NULL,
+  password = NULL,
+  overwrite = FALSE,
+  expected_revision = NULL
 )
 
 gen_delete_credentials(vars, path = NULL, backup = TRUE, unset_session = TRUE)
@@ -46,9 +50,17 @@ Omitted variables are preserved; an explicit empty string clears a value.}
 
 \item{set_session}{Also apply saved values to the current R process.}
 
-\item{selection}{Rows from \code{\link[=gen_detect_credentials]{gen_detect_credentials()}}, with one row per
+\item{selection}{For an encrypted archive, a character vector of selected field names. Otherwise rows from \code{\link[=gen_detect_credentials]{gen_detect_credentials()}}, with one row per
 variable. Import rejects a selection whose source or value has changed.
 Secret values are read and written inside the library, not returned to UI.}
+
+\item{archive}{Encrypted text produced by \code{\link[=gen_export_credentials]{gen_export_credentials()}}.}
+
+\item{password}{Archive passphrase, supplied interactively by the caller.}
+
+\item{overwrite}{Explicitly permit replacement of selected existing fields.}
+
+\item{expected_revision}{Destination revision from \code{\link[=gen_preview_credentials]{gen_preview_credentials()}}.}
 
 \item{vars}{Registered environment variable names to remove.}
 

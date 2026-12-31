@@ -157,12 +157,41 @@ OPENAI_API_KEY=...
 GOOGLE_API_KEY=...       # GEMINI_API_KEY is also accepted
 HUGGINGFACE_API_TOKEN=...
 REPLICATE_API_TOKEN=...
-FAL_KEY=...
+FAL_API_KEY=...
 ```
 
 Use `usethis::edit_r_environ()`, then restart R or reload the file with
 `readRenviron("~/.Renviron")`. Secrets are not stored in agents, catalogs,
-local-inference settings, or exported bundles.
+local-inference settings, or ordinary configuration bundles.
+
+### Move selected keys to another installation
+
+In **Models > Credentials > Transfer keys**, choose **Export**, select the
+fields to include and confirm a unique password of at least 12 characters.
+Use **Import** on the destination, preview the file, choose the fields and
+confirm any replacements. The two installations can use different files.
+Keep the password separate from the downloaded `.gfcred`. Anyone with both
+can recover the selected credentials.
+
+The transfer reads the configured file only. It ignores unrelated variables,
+custom provider fields, server URLs and values present only in the R process.
+Only registered built-in provider keys, tokens and account IDs are eligible.
+Use the local manager in a trusted session. Web applications must restrict
+both directions to administrators. Never put the file or password in a
+workflow, prompt, repository or log. The Linux console importer requires
+Python 3 and a terminal. Building the R package on Ubuntu requires
+`libsodium-dev` for the sodium dependency.
+
+In R, inspect `gen_preview_credentials()$fields`, then call
+`gen_export_credentials(selection, password)` with a character vector of
+field names and a password from an interactive password prompt. The result
+is the encrypted string to save. On the destination, call
+`gen_preview_credentials(archive, password)` and pass its revision to
+`gen_import_credentials(selection, archive = archive, password = password,
+expected_revision = preview$revision, set_session = FALSE)`. An existing
+field requires `overwrite = TRUE`. A changed file requires a fresh preview.
+By default the previous destination is backed up locally with private file
+permissions. Protect that backup as carefully as the original.
 
 </details>
 

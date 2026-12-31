@@ -75,11 +75,22 @@ gen_save_credentials <- function(values, path = NULL, backup = TRUE, set_session
 })
 
 #' @rdname gen_credentials
-#' @param selection Rows from [gen_detect_credentials()], with one row per
+#' @param selection For an encrypted archive, a character vector of selected field names. Otherwise rows from [gen_detect_credentials()], with one row per
 #'   variable. Import rejects a selection whose source or value has changed.
 #'   Secret values are read and written inside the library, not returned to UI.
 #' @export
-gen_import_credentials <- function(selection, path = NULL, backup = TRUE, set_session = TRUE) .gen_management({
+#' @param archive Encrypted text produced by [gen_export_credentials()].
+#' @param password Archive passphrase, supplied interactively by the caller.
+#' @param overwrite Explicitly permit replacement of selected existing fields.
+#' @param expected_revision Destination revision from [gen_preview_credentials()].
+gen_import_credentials <- function(selection, path = NULL, backup = TRUE, set_session = TRUE,
+                                   archive = NULL, password = NULL, overwrite = FALSE,
+                                   expected_revision = NULL) .gen_management({
+  if (!is.null(archive)) {
+    return(.gen_archive_import(selection, path, backup, set_session, archive, password,
+      overwrite, expected_revision))
+  }
+  .gen_management_assert(is.null(password) && is.null(expected_revision) && identical(overwrite, FALSE), "archive")
   .gen_management_assert(is.data.frame(selection) && nrow(selection) > 0L &&
     all(c("env", "source", "path", "line", "fingerprint") %in% names(selection)), "selection")
   .gen_credential_vars(selection$env)

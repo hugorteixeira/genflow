@@ -1,3 +1,11 @@
+# genflow 0.0.64
+
+- Transfer selected provider keys with password-protected `.gfcred` files.
+  The local manager and R API support preview, explicit replacement and
+  revision checks. Ordinary agent and configuration exports still omit secrets.
+- Building the sodium dependency on Linux requires libsodium development
+  headers (on Ubuntu, install `libsodium-dev`).
+
 # genflow 0.0.63
 
 - Generate and edit images locally with FLUX 3 Image Klein Q8 and

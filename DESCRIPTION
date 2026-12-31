@@ -1,7 +1,7 @@
 Package: genflow
 Type: Package
 Title: Unified Cloud and Local Generative AI Workflows
-Version: 0.0.63
+Version: 0.0.64
 Authors@R: person(
     given = "Hugo",
     family = "Rzepian Teixeira",
@@ -39,6 +39,7 @@ Imports:
     readr,
     rstudioapi,
     shiny,
+    sodium (>= 1.4.0),
     tibble
 Suggests: 
     base64enc,

@@ -26,7 +26,7 @@
   )
 }
 
-.genflow_credential_specs <- function(providers = NULL) {
+.genflow_credential_specs <- function(providers = NULL, custom = TRUE) {
   rows <- list(
     .genflow_credential_spec_row("elevenlabs", "ElevenLabs", "ELEVENLABS_API_KEY", "API key"),
     .genflow_credential_spec_row("elevenlabs", "ElevenLabs", "ELEVENLABS_BASE_URL", "Base URL", "base_url", FALSE, default_value = "https://api.elevenlabs.io"),
@@ -83,6 +83,7 @@
 
   specs <- do.call(rbind, rows)
 
+  if (!custom) return(unique(specs))
   custom_cfgs <- tryCatch(
     {
       if (exists(".genflow_list_custom_provider_configs", mode = "function", inherits = TRUE)) {
@@ -769,7 +770,7 @@
 .genflow_save_credentials <- function(values,
                                       path = NULL,
                                       backup = TRUE,
-                                      set_session = TRUE) {
+                                      set_session = TRUE, guard = NULL) {
   if (is.null(values) || !length(values)) {
     stop("No credential values were provided.", call. = FALSE)
   }
@@ -790,6 +791,7 @@
   lock <- .genflow_acquire_credentials_lock(target)
   on.exit(.genflow_release_credentials_lock(lock), add = TRUE)
   .genflow_recover_credentials_file(target)
+  if (!is.null(guard)) guard(target)
   lines <- if (file.exists(target)) readLines(target, warn = FALSE) else character()
   backup_path <- if (isTRUE(backup)) .genflow_backup_file(target) else ""
   added <- character()

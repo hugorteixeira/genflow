@@ -804,6 +804,7 @@
               class = "gf-btn-row",
               actionButton("credentials_edit", "Add / edit", icon = icon("key")),
               actionButton("credentials_import", "Import detected", icon = icon("file-import")),
+              actionButton("credentials_archive", "Transfer keys", icon = icon("lock")),
               actionButton("credentials_delete", "Delete", icon = icon("trash"), class = "btn-danger")
             ),
             tags$hr(),
@@ -3227,6 +3228,11 @@ server <- function(input, output, session) {
   observeEvent(input$credentials_provider, {
     refresh_credentials_status(input$credentials_provider)
   }, ignoreNULL = FALSE)
+
+  .gen_archive_ui(input, output, session, function() {
+    refresh_credential_selectors(input$credentials_provider)
+    refresh_credentials_status(input$credentials_provider)
+  })
 
   observeEvent(input$credentials_refresh, {
     refresh_credential_selectors(input$credentials_provider)

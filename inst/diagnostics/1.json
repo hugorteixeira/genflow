@@ -236,6 +236,8 @@
     "management_argument": {"message": "Confira o argumento {field} da operação de gerenciamento.", "hint": "Use os tipos e os campos registrados pela API de gerenciamento.", "category": "validation", "stage": "management"},
     "management_failed": {"message": "Não foi possível concluir a operação de gerenciamento.", "hint": "Consulte o registro indicado pela referência do erro para identificar a causa.", "category": "internal", "stage": "management"},
     "native_reference_invalid": {"message": "A referência do modelo Hugging Face é inválida.", "hint": "Informe um arquivo exato usando hf://AUTOR/REPOSITORIO:ARQUIVO ou o link /blob/ desse arquivo.", "category": "validation", "stage": "management"},
+    "credential_archive_invalid": {"message": "Senha incorreta ou arquivo de credenciais inválido.", "hint": "Confira a senha e selecione um arquivo .gfcred íntegro.", "category": "validation", "stage": "management"},
+    "credential_archive_conflict": {"message": "A configuração mudou ou uma chave já existe.", "hint": "Confira novamente os campos e confirme as substituições desejadas.", "category": "conflict", "stage": "management"},
     "management_source_changed": {"message": "A credencial detectada mudou desde a consulta.", "hint": "Detecte as credenciais novamente antes de importá-las.", "category": "conflict", "stage": "management"},
     "invalid_bindings": {"message": "As conexões devem formar um objeto com nomes de entrada únicos.", "category": "validation"},
     "invalid_combination": {"message": "Esta combinação de argumentos não é aceita pelo contrato.", "category": "validation"},
