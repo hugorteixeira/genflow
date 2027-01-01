@@ -93,7 +93,9 @@ gen_model_inputs <- function(service, model, operation, inputs = character(),
   worker <- worker || (service == "local-native" && startsWith(model, "pc:"))
   if (worker && service == "local-native" && operation %in% c("audio.speak", "audio.transcribe")) {
     # Paired devices advertise aliases, not server-side voice filenames.
-    record <- list(service = service, model = model, routes = list(.gen_worker_audio_route(operation)))
+    route <- .gen_worker_audio_route(operation)
+    if (.gen_is_mimi(model) && operation == "audio.speak") route$inputs <- list()
+    record <- list(service = service, model = model, routes = list(route))
   } else {
     profile <- .gen_media_profile(service, model, if (operation == "video.generate") "gen_video" else "gen_img")
     record <- .gen_model_record(.gen_record_context(service, directory), profile)

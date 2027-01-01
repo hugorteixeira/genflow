@@ -1,3 +1,10 @@
+# genflow 0.0.70
+
+- The private `mimi-5` speech profile uses the matching local reference,
+  seed 20261109, 10 steps and CFG 2. Direct calls and paired devices reject
+  conflicting voice controls and missing or altered files. The package
+  contains no recordings or model weights.
+
 # genflow 0.0.69
 
 - Check connected and empty input slots, per-route limits and incompatible

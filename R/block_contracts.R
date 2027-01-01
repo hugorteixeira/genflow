@@ -290,6 +290,8 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
   args <- .gen_argument_defaults(args, contract, bound)
   parameters <- .gen_prepare_parameter_args(args, contract, supplied, bound, check_capabilities)
   args <- parameters$args
+  if (block == "gen_tts" && identical(args$service, "local-native") && .gen_is_mimi(args$model))
+    args <- .gen_mimi_defaults(args, bound)
   errors <- c(errors, parameters$errors)
   concrete_schema <- schema
   concrete_schema$required <- as.list(setdiff(unlist(schema$required),bound))

@@ -5,6 +5,13 @@
   local <- identical(args$service,"local-native")
   rule <- function(key,code="tts_native_parameter") add(key,gen_error_message(code),code)
   reference <- "reference_audio" %in% bound || usable("reference_audio") && !is.null(args$reference_audio)
+  if (local && .gen_is_mimi(args$model)) {
+    if ("reference_audio" %in% bound || (reference && !.gen_scalar(args$reference_audio)) ||
+        (reference && basename(args$reference_audio) != .mimi$sample))
+      rule("reference_audio", "tts_mimi_fixed")
+    if (usable("text") && .gen_mimi_direction(args$text)) rule("text", "tts_mimi_fixed")
+    reference <- TRUE
+  }
   if (!local) return(invisible(NULL))
   if (reference && usable("reference_consent") && !isTRUE(args$reference_consent)) rule("reference_consent","tts_reference_consent")
   if (identical(args$spoken_disclaimer,FALSE) && usable("marking_responsibility") && !isTRUE(args$marking_responsibility)) rule("marking_responsibility","tts_marking_required")
@@ -63,6 +70,20 @@
   config <- .genflow_read_local_config()
   if (is.null(model) || identical(model,"auto")) model <- .tts_native_setting(NULL,"tts_native_model",config)
   path <- .tts_native_model_path(model)
+  if (.gen_is_mimi(model) || .gen_is_mimi(path)) {
+    if (!isTRUE(reference_consent))
+      .gen_stop("tts_reference_consent", path = "/args/reference_consent", stage = "preflight")
+    if (.gen_mimi_direction(text) || nzchar(instructions %||% "") ||
+        (seed %||% .mimi$seed) != .mimi$seed || (steps %||% .mimi$steps) != .mimi$steps ||
+        (model_options$cfg %||% .mimi$cfg) != .mimi$cfg)
+      .gen_stop("tts_mimi_fixed", path = "/args/model", stage = "preflight")
+    reference_audio <- .gen_mimi_reference(path, reference_audio)
+    if (is.null(executable) || identical(executable, "")) executable <- .gen_mimi_engine()
+    seed <- .mimi$seed
+    steps <- .mimi$steps
+    model_options$cfg <- .mimi$cfg
+    reference_identity <- "real_person"
+  }
   device <- .tts_native_setting(native_device,"tts_native_device",config,"auto")
   if (!device %in% c("auto","cpu","vulkan","cuda","metal")) .gen_stop("tts_device_invalid",path="/args/native_device",stage="preflight")
   if (.gen_drama3_gguf(path)) {
@@ -142,6 +163,10 @@
 }
 
 .tts_native_model_path <- function(model) {
+  if (.gen_is_mimi(model) && identical(basename(model), model)) {
+    model <- .gen_mimi_path()
+    if (!nzchar(model)) .gen_stop("tts_mimi_incomplete", path = "/args/model", stage = "preflight")
+  }
   path <- path.expand(model)
   if (identical(model,basename(model))) path <- tryCatch(.genflow_crispasr_managed_model(model),error=function(e) "")
   if (!nzchar(path) || !(identical(.gen_native_architecture(path),"voxcpm2") || .gen_drama3_gguf(path)))

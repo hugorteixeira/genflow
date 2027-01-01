@@ -413,6 +413,12 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
     df <- data.frame(service = rep(service, nrow(native)), model = native$filename,
                      type = toupper(native$modality), pricing = empty, description = empty,
                      source_file = empty)
+    if (operation == "audio.speak" && is.null(directory)) {
+      path <- .gen_mimi_path()
+      if (nzchar(path) && file.exists(.gen_mimi_sample(path)) && !.mimi$model %in% df$model)
+        df <- rbind(df, data.frame(service=service, model=.mimi$id, type="TTS",
+          pricing="", description="Mimi · 5 épocas", source_file=""))
+    }
   }
   if (service == "elevenlabs") {
     ids <- .gen_sound_models()

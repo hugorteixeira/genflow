@@ -12,6 +12,7 @@
 }
 
 .gen_native_tts_schema <- function(model) {
+  if (.gen_is_mimi(model)) return(.gen_mimi_schema(.gen_adapter_schema("voxcpm2-tts")))
   .gen_adapter_schema(if (.gen_is_drama3(model)) "fish_drama3" else "voxcpm2-tts")
 }
 
@@ -38,7 +39,7 @@
     if (service == "local-native") {
       native <- .gen_native_tts_schema(args$model)$properties
       for (key in names(native))
-        put(key, native[[key]], "tts_native_parameter", disabled = isTRUE(native[[key]][["x-ui"]]$disabled),
+        put(key, native[[key]], if (.gen_is_mimi(args$model) && key %in% c("instructions","model_options","seed","steps")) "tts_mimi_fixed" else "tts_native_parameter", disabled = isTRUE(native[[key]][["x-ui"]]$disabled),
           unsupported = isTRUE(native[[key]][["x-ui"]]$unsupported))
     } else {
       native <- c("reference_audio", names(Filter(function(p) "local-native" %in% unlist(p[["x-ui"]]$service), props)))
@@ -284,6 +285,13 @@ gen_block_configuration <- function(block, service, model = NULL, version = NULL
         options$properties[[key]][["x-ui"]] <- list(disabled = TRUE, unsupported = TRUE, reason = gen_error_message("model_options_unsupported"))
     }
     schema$properties$model_options <- options
+  }
+  if (block == "gen_tts" && identical(checked$args$service, "local-native") && .gen_is_mimi(checked$args$model)) {
+    schema[["x-ui"]]$voice_profile <- .mimi$id
+    for (key in c("model_options", "steps", "seed", "reference_identity", "instructions", "reference_audio")) {
+      schema$properties[[key]][["x-ui"]]$disabled <- TRUE
+      schema$properties[[key]][["x-ui"]]$reason <- schema[["x-ui"]]$help
+    }
   }
   list(block = block, contract_version = contract$version, arguments = schema,
     parameter_schema = profile, valid = checked$valid, errors = checked$errors)

@@ -136,6 +136,8 @@
     "model3d_api_output": {"message":"O serviço 3D não devolveu o GLB completo solicitado. Confira também o esqueleto quando solicitado.","category":"provider"},
     "model3d_native_inference": {"message": "O TRELLIS.2 encerrou a reconstrução. {reason}", "category": "provider"},
     "model3d_native_output": {"message": "O TRELLIS.2 não produziu um arquivo GLB 2.0 completo.", "category": "provider"},
+    "tts_mimi_fixed": {"message": "A Mimi usa a referência original, semente 20261109, 10 passos e CFG 2. Informe apenas a fala.", "hint": "Retire instruções de voz e ajustes diferentes ou escolha outro modelo.", "category": "validation"},
+    "tts_mimi_incomplete": {"message": "O pacote da Mimi está ausente, incompleto ou alterado.", "hint": "Confira o modelo e a referência originais ou instale a Mimi pelo Genflow Worker.", "category": "validation"},
     "tts_native_parameter": {"message": "Este parâmetro não é suportado pelo adaptador de voz escolhido.", "hint": "Remova o parâmetro ou escolha um serviço compatível.", "category": "validation"},
     "tts_reference_consent": {"message": "Confirme a autorização para usar o áudio de referência.", "hint": "Preencha Tenho autorização para usar esta voz antes de executar.", "category": "validation"},
     "tts_marking_required": {"message": "O motor exige assumir a identificação do áudio gerado para desativar o aviso falado.", "hint": "Ative Assumo a identificação do áudio como gerado por IA ou mantenha o aviso falado.", "category": "validation"},

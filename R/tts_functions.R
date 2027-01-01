@@ -33,6 +33,8 @@
 #' @param native_device Local accelerator: auto, cpu, vulkan, cuda or metal.
 #' @param threads Optional native CPU threads (default 4).
 #' @param seed Optional native RNG seed (0 uses VoxCPM2's default seed 42).
+#'   The private Mimi profile (`mimi-5`) requires its matching local recording
+#'   and fixes seed 20261109, 10 steps and CFG 2. Pass speech text only.
 #' @param steps Optional VoxCPM2 diffusion steps (default 10).
 #' @param preview Logical; attempt to open audio after save if interactive.
 #' @param timeout_api Numeric; request timeout in seconds.
@@ -106,7 +108,7 @@ gen_tts.default <- function(
   if (identical(service,"local-native") &&
       (missing(model) || is.null(model) || identical(model,"auto") || identical(model,"gpt-4o-mini-tts"))) {
     configured <- .tts_native_setting(NULL,"tts_native_model",.genflow_read_local_config())
-    if (nzchar(configured) && .gen_is_drama3(configured)) model <- configured
+    if (nzchar(configured) && (.gen_is_drama3(configured) || .gen_is_mimi(configured))) model <- configured
   }
   .gen_internal_validate("gen_tts", version = 4L)
   if (!is.null(add) && nzchar(add)) text <- paste(text, add)

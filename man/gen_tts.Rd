@@ -97,7 +97,9 @@ disclaimer. Defaults to TRUE. The CrispASR watermark setting applies only to Vox
 
 \item{threads}{Optional native CPU threads (default 4).}
 
-\item{seed}{Optional native RNG seed (0 uses VoxCPM2's default seed 42).}
+\item{seed}{Optional native RNG seed (0 uses VoxCPM2's default seed 42).
+The private Mimi profile (\code{mimi-5}) requires its matching local recording
+and fixes seed 20261109, 10 steps and CFG 2. Pass speech text only.}
 
 \item{steps}{Optional VoxCPM2 diffusion steps (default 10).}
 

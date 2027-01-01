@@ -47,6 +47,7 @@
     return(list())
   }
   if (service == "local-native") {
+    if (.gen_is_mimi(model)) return(make("audio.speak", "audio"))
     if (type == "STT") return(list(.gen_stt_route(service, "native.inventory")))
     if (type == "TTS") {
       source <- "native.inventory"
