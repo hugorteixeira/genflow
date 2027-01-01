@@ -258,7 +258,7 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
   args
 }
 
-.gen_prepare_call <- function(block, args, version = NULL, bound = character(), check_capabilities = TRUE, portable = TRUE, bindings_known = TRUE) {
+.gen_prepare_call <- function(block, args, version = NULL, bound = character(), check_capabilities = TRUE, portable = TRUE, bindings_known = TRUE, bound_roles = bound) {
   contract <- tryCatch(.gen_call_contract(block,version),error=function(e)e)
   if (inherits(contract,"error")) return(list(valid=FALSE,errors=list(.gen_issue("unknown_contract","",conditionMessage(contract))),args=args,defaulted=list(),pending=list()))
   version <- contract$version
@@ -333,25 +333,34 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
   if (isTRUE(check_capabilities) || block == "gen_txt") .gen_validate_argument_rules(contract, args, usable, add, bound, bindings_known)
   if (check_capabilities && usable("service") && usable("model") && .gen_scalar(args$model)) {
     keys <- intersect(names(schema$properties),c("add_img","source_video","reference_clip","reference_sound","context_video","context_audio","pdf",if(block=="gen_tts") c("instructions","reference_audio"),if(block=="gen_music") "lyrics",if(block=="gen_stt") "audio",if(block=="gen_video") c("audio","image")))
-    roles <- union(if(bindings_known) intersect(bound,keys),keys[vapply(args[keys],length,integer(1))>0])
+    # Bindings name unique arguments, whereas ordered content can bind several
+    # attachments to a single argument. Count both literal and connected media.
+    roles <- c(if (bindings_known) bound_roles[bound_roles %in% keys],
+               rep(keys, lengths(args[keys])))
     routes <- gen_model_routes(args$service,args$model)
     strict <- (block=="gen_stt" && args$service %in% c("gemini","openrouter")) ||
       block=="gen_video" || (length(routes) && args$service %in% c("fal","replicate") && block %in% c("gen_img","gen_tts","gen_stt")) || any(roles %in% c("context_video","context_audio","pdf")) ||
       (args$service %in% c("openrouter","gemini","qwencloud") && (block %in% c("gen_music","gen_img","gen_tts") || length(routes) && block=="gen_txt"))
+    if (args$service == "local-native" && startsWith(args$model, "pc:") && block %in% c("gen_stt","gen_tts")) {
+      routes <- list(.gen_worker_audio_route(contract$studio$id))
+      strict <- TRUE
+    }
     if (args$service == "openai" && block %in% c("gen_txt", "gen_img", "gen_stt", "gen_tts")) {
       record <- .openai_record(args$model)
+      if (!is.null(record) && block == "gen_img") strict <- TRUE
       if (!is.null(record) && !contract$studio$id %in% record$tags)
         add("model", gen_error_message("unsupported_model_inputs"), "unsupported_model_inputs")
     }
-    if (args$service == "local-native" && block == "gen_video" && usable("add_img")) {
-      limit <- .gen_native_video_profiles[[args$model]]$references
-      if (!is.null(limit) && length(args$add_img) >= limit)
-        add("add_img", gen_error_message("image_reference_limit", list(limit = limit)), "image_reference_limit")
-    }
     if (args$service == "local-native" && block %in% c("gen_img", "gen_sfx", "gen_music")) strict <- TRUE
     if(strict) {
-      match <- gen_model_match(args$service,args$model,contract$studio$id,roles,complete=bindings_known)
-      if(!match$compatible) add("model",match$reason,"unsupported_model_inputs")
+      match <- .gen_match_routes(routes,contract$studio$id,roles,complete=bindings_known)
+      if (!match$compatible) {
+        count_error <- identical(match$message_key, "model_image_count")
+        code <- if (count_error) "image_reference_limit" else "unsupported_model_inputs"
+        if (!any(vapply(errors, function(e) identical(e$code, code), logical(1))))
+          add(if (count_error) "add_img" else "model",
+              gen_error_message(match$message_key, match$params), code)
+      }
     }
   }
   if (block=="gen_stt" && usable("service") && args$service %in% c("gemini","openrouter") &&

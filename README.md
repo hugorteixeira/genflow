@@ -754,6 +754,26 @@ choices$model[choices$compatible %in% TRUE & !choices$needs_inputs]
 gen_capabilities("local-native", "stable-audio-3-medium")$model_record$tags
 ```
 
+For an editor, use the same role names when querying the selected model.
+Repeat each role once per attachment. Pass newly opened slots that still
+need a connection in `empty_inputs`. Both functions operate offline.
+
+```r
+slots <- c("image", rep("add_img", 8))
+model <- "pika-h3-flex-ref2va-q4_k_m"
+choices <- gen_model_choices("local-native", "video.generate", slots)
+check <- gen_model_inputs("local-native", model, "video.generate", slots)
+check$status
+check$blocked$add_img
+```
+
+The status covers media inputs only. Keep `unverified` separate from
+`ready`, and use `reason` to explain missing or incompatible inputs.
+`blocked` applies to prospective additions. Existing references remain
+editable. Use `gen_validate_call()` for the complete call before running it.
+For a video piece, the first reference can supply the scene for H3 profiles.
+Direct calls to `gen_video()` retain their explicit `image` argument.
+
 | Tag | Meaning |
 | --- | --- |
 | `decision`, `classification`, `scoring`, `rerank` | Structured decisions, classification, scoring and ranking |

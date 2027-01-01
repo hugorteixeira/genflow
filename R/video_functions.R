@@ -181,7 +181,7 @@ gen_video_submit <- function(prompt,image=NULL,audio=NULL,service='fal',model=NU
       add_img=add_img_paths,duration_seconds=duration_seconds,aspect_ratio=aspect_ratio,resolution=resolution))
   files <- Filter(Negate(is.null),list(image=image,add_img=add_img_paths,audio=audio,source_video=source_video,reference_clip=reference_clip,reference_sound=reference_sound))
   routes <- gen_model_routes(service,model)
-  eligible <- Filter(function(r) .gen_match_routes(list(r),"video.generate",names(files),TRUE)$compatible,routes)
+  eligible <- Filter(function(r) .gen_match_routes(list(r),"video.generate",rep(names(files),lengths(files)),TRUE)$compatible,routes)
   if(!length(eligible)) stop("Unsupported video inputs.")
   route <- eligible[[1L]]; profile <- .gen_video_profile(service,model)
   limits <- route$limits %||% list()

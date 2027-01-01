@@ -98,7 +98,7 @@
     refs <- which(roles == "reference_image")
     if (length(refs) && !"video_image" %in% roles)
       args$additions[[refs[1L]]]$role <- "video_image"
-    if (length(refs) + sum(roles == "video_image") > reference_limit)
+    if (!check_capabilities && length(refs) + sum(roles == "video_image") > reference_limit)
       errors[[length(errors)+1L]] <- .gen_issue("image_reference_limit", "/args/additions",
                                                 params=list(limit=reference_limit))
   }
@@ -142,7 +142,8 @@
     # Do not serialize defaults as authored values; freeze only the profile pin.
     if ("parameter_schema" %in% names(checked$body$parameters)) args$ai$parameters["parameter_schema"] <- checked$body$parameters["parameter_schema"]
     if (checked$valid && !length(checked$requirements)) {
-      bound <- unique(c(spec$primary,unlist(lapply(values,`[[`,"argument"))))
+      bound_roles <- c(spec$primary,unlist(lapply(values,`[[`,"argument")))
+      bound <- unique(bound_roles)
       profile <- .gen_media_profile(checked$body$service, checked$body$model, spec[["function"]])
       params <- c(list(service=checked$body$service,model=profile),a$parameters %||% list())
       duplicate <- intersect(bound,names(params))
@@ -152,11 +153,15 @@
         support <- if(spec[["function"]]=="gen_txt") isTRUE(unname(cap$adapter_features["vision"])) else isTRUE(cap$image_references$supported)
         if (!support) add("image_not_supported","/additions")
       }
-      call <- gen_validate_call(spec[["function"]],params,agent$contract_version,bound,check_capabilities)
+      call <- .gen_prepare_call(spec[["function"]],params,agent$contract_version,bound,
+                                check_capabilities,bound_roles=bound_roles)
       for (e in call$errors) {
-        if (!is.null(reference_limit) && !"image" %in% bound && e$code == "unsupported_model_inputs" &&
+        if (!is.null(reference_limit) && !"image" %in% bound && e$message_key == "model_input_missing" &&
             identical(e$path, "/args/model")) {
           e <- .gen_issue(e$code, "/args/additions", gen_error_message("video_scene_image_required"))
+        } else if (e$message_key %in% c("model_input_missing", "model_input_unsupported",
+                   "model_input_conflict", "model_image_count", "model_video_count", "model_image_minimum")) {
+          e$path <- if (block == "transcribe") "/args/audio" else "/args/additions"
         } else e$path <- sub("^/args","/args/ai/parameters",e$path)
         errors[[length(errors)+1L]] <- e
       }

@@ -239,13 +239,21 @@
   rows
 }
 
-.gen_choice_decision <- function(record, operation, inputs) {
+.gen_choice_decision <- function(record, operation, inputs, empty_inputs = character()) {
+  inputs <- c(inputs, empty_inputs)
   if ((record$service == "openai" && !length(record$tags)) ||
       (operation == "text.generate" && "vision" %in% record$pending &&
        "add_img" %in% inputs && !length(setdiff(inputs, "add_img"))))
-    return(list(compatible = NA, reason = "Suporte ainda n\u00e3o documentado para este modelo", missing = list()))
-  if (operation == "video.generate" && "add_img" %in% inputs && !"image" %in% inputs &&
-      !is.null(.gen_video_reference_limit(record$service, record$model)))
-    inputs <- c(inputs, "image")
-  .gen_match_routes(record$routes, operation, inputs, FALSE)
+    return(.gen_input_decision(NA, "model_input_unverified"))
+  h3 <- operation == "video.generate" && !is.null(.gen_video_reference_limit(record$service, record$model))
+  if (h3 && "add_img" %in% inputs && !"image" %in% inputs)
+    inputs[match("add_img", inputs)] <- "image"
+  result <- .gen_match_routes(record$routes, operation, inputs, FALSE)
+  if (isTRUE(result$compatible)) {
+    if (length(empty_inputs)) return(.gen_input_decision(TRUE, "model_input_empty",
+      unique(empty_inputs), operation, missing = union(empty_inputs, unlist(result$missing))))
+    if (h3 && "image" %in% result$missing)
+      return(.gen_input_decision(TRUE, "video_scene_image_required", missing = "image"))
+  }
+  result
 }

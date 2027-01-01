@@ -20,7 +20,7 @@ gen_model_match(
 
 \item{operation}{Studio operation ID.}
 
-\item{inputs}{Connected media arguments.}
+\item{inputs}{Connected media arguments. Repeat each argument once per item.}
 
 \item{complete}{Require every mandatory input (execution rather than editing).}
 

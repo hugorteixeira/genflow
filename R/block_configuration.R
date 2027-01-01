@@ -160,6 +160,8 @@
   rules <- .gen_argument_rules(contract, args, bound)
   for (key in names(rules)) {
     rule <- rules[[key]]
+    # Video input combinations are checked together by the route matcher.
+    if (rule$code == "unsupported_model_inputs") next
     if (bindings_known && key %in% bound && isTRUE(rule$disabled) || usable(key) && length(.gen_schema_errors(args[[key]], rule$schema)))
       add(key, gen_error_message(rule$message), rule$code)
   }

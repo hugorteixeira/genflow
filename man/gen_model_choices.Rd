@@ -4,16 +4,24 @@
 \alias{gen_model_choices}
 \title{List models with an authoring decision for the current piece}
 \usage{
-gen_model_choices(service, operation, inputs = character(), directory = NULL)
+gen_model_choices(
+  service,
+  operation,
+  inputs = character(),
+  directory = NULL,
+  empty_inputs = character()
+)
 }
 \arguments{
 \item{service}{Provider identifier.}
 
 \item{operation}{Studio operation ID.}
 
-\item{inputs}{Connected media arguments.}
+\item{inputs}{Connected media arguments. Repeat each argument once per item.}
 
 \item{directory}{Optional model catalog directory.}
+
+\item{empty_inputs}{Reserved but unfilled media arguments, repeated per slot.}
 }
 \value{
 Catalog data frame with model compatibility and reason columns.

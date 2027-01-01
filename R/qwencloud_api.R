@@ -464,7 +464,7 @@
     reference_sound = reference_sound
   ))
   routes <- Filter(function(r) identical(r$operation, "video.generate") && !is.null(r$transport), gen_model_routes("qwencloud", model))
-  eligible <- Filter(function(r) .gen_match_routes(list(r), "video.generate", names(files), TRUE)$compatible, routes)
+  eligible <- Filter(function(r) .gen_match_routes(list(r), "video.generate", rep(names(files), lengths(files)), TRUE)$compatible, routes)
   if (!length(eligible)) stop("Unsupported video inputs for Qwen Cloud model: ", model, call. = FALSE)
   limits <- eligible[[1L]]$limits %||% list()
 

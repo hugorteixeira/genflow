@@ -372,7 +372,7 @@ gen_model_routes <- function(service,model,directory=NULL) {
 #' Match the actual piece inputs against documented model routes
 #' @inheritParams gen_model_routes
 #' @param operation Studio operation ID.
-#' @param inputs Connected media arguments.
+#' @param inputs Connected media arguments. Repeat each argument once per item.
 #' @param complete Require every mandatory input (execution rather than editing).
 #' @return A list with compatible and reason fields.
 #' @export
@@ -381,28 +381,9 @@ gen_model_match <- function(service,model,operation,inputs=character(),complete=
   .gen_match_routes(routes,operation,inputs,complete)
 }
 
-.gen_match_routes <- function(routes,operation,inputs,complete) {
-  matching <- Filter(function(x) identical(x$operation,operation) && !is.null(x$transport),routes)
-  labels <- c(add_img="imagem",image="imagem da cena",audio="fala",source_video="vídeo para editar",
-    reference_clip="vídeo de referência",reference_sound="áudio de referência",reference_audio="referência de voz",
-    context_video="vídeo para análise",context_audio="áudio para análise",pdf="PDF",lyrics="letra",instructions="instruções")
-  describe <- function(keys) paste(ifelse(keys %in% names(labels),unname(labels[keys]),keys),collapse=", ")
-  reason <- "Sem integração confirmada para esta operação"
-  pending <- NULL
-  for (route in matching) {
-    extra <- setdiff(inputs,unlist(route$inputs)); missing <- setdiff(unlist(route$required),inputs)
-    if (!length(extra) && !length(missing)) return(list(compatible=TRUE,reason=NULL,missing=list()))
-    if(!length(extra)) {
-      reason <- paste("Requer",describe(missing))
-      if(is.null(pending) || length(missing)<length(pending$missing))
-        pending <- list(compatible=!complete,reason=reason,missing=as.list(missing))
-    } else reason <- paste("Entrada sem suporte:",describe(extra))
-  }
-  pending %||% list(compatible=FALSE,reason=reason,missing=list())
-}
-
 #' List models with an authoring decision for the current piece
 #' @inheritParams gen_model_match
+#' @param empty_inputs Reserved but unfilled media arguments, repeated per slot.
 #' @return Catalog data frame with model compatibility and reason columns.
 #'   Every service exposes `canonical_id`, `capability_tags`, `pending_tags`
 #'   and `operations`. Provider-declared tags alone do not grant compatibility.
@@ -410,7 +391,7 @@ gen_model_match <- function(service,model,operation,inputs=character(),complete=
 #'   `needs_inputs` identifies authoring choices missing a required input.
 #'   The `manual` attribute indicates whether unlisted IDs may be entered.
 #' @export
-gen_model_choices <- function(service,operation,inputs=character(),directory=NULL) {
+gen_model_choices <- function(service,operation,inputs=character(),directory=NULL,empty_inputs=character()) {
   if(!.gen_scalar(service)) stop("Select a provider.")
   service <- .genflow_normalize_service_alias(service)
   df <- gen_models(service,directory)
@@ -418,7 +399,7 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
     profiles <- gen_3d_models(service)
     df <- df[FALSE,,drop=FALSE]
     for (p in profiles) df <- rbind(df,data.frame(service=service,model=p$model,type="Model3D",pricing="",description=p$label,source_file=""))
-    return(.gen_qualify_choices(df, operation, inputs, directory, FALSE))
+    return(.gen_qualify_choices(df, operation, inputs, directory, FALSE, empty_inputs))
   }
   if (service %in% .gen_server_stt) {
     df <- data.frame(service = service, model = .stt_default_model(service), type = "STT",
@@ -446,7 +427,7 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
   }
   if (!service %in% .gen_routed_services) {
     manual <- !service %in% c("local-native", "assemblyai", "cloudflare", "voicegain", "elevenlabs", "comfyui")
-    return(.gen_qualify_choices(df, operation, inputs, directory, manual))
+    return(.gen_qualify_choices(df, operation, inputs, directory, manual, empty_inputs))
   }
   if (service == "qwencloud") {
     for (entry in .qwencloud_catalog_entries()) {
@@ -471,14 +452,15 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
   for(id in setdiff(unlist(known),df$model)) df <- rbind(df,data.frame(service=service, model=id,
     type=if (file_stt) "STT" else "Unknown",pricing="",description="",source_file=""))
   if (file_stt) df <- df[order(df$type != "STT"),,drop=FALSE]
-  .gen_qualify_choices(df, operation, inputs, directory, FALSE)
+  .gen_qualify_choices(df, operation, inputs, directory, FALSE, empty_inputs)
 }
 
-.gen_qualify_choices <- function(df, operation, inputs, directory, manual) {
+.gen_qualify_choices <- function(df, operation, inputs, directory, manual, empty_inputs = character()) {
   df <- df[!duplicated(df$model), , drop = FALSE]
   records <- .gen_model_records(df, directory)
   df <- .gen_model_tags(df, records, choices = TRUE)
-  decisions <- lapply(records, .gen_choice_decision, operation = operation, inputs = inputs)
+  decisions <- lapply(records, .gen_choice_decision, operation = operation, inputs = inputs,
+                      empty_inputs = empty_inputs)
   df$compatible <- vapply(decisions, `[[`, logical(1), "compatible")
   df$reason <- vapply(decisions, function(d) d$reason %||% "", character(1))
   df$needs_inputs <- vapply(decisions, function(d) length(d$missing) > 0L, logical(1))

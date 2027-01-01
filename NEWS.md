@@ -1,3 +1,10 @@
+# genflow 0.0.69
+
+- Check connected and empty input slots, per-route limits and incompatible
+  combinations with `gen_model_inputs()`. Catalog choices count repeated roles.
+- Keep specific media requirements in portable validation diagnostics, including
+  missing input, conflicting roles and the number of images over the limit.
+
 # genflow 0.0.68
 
 - H3 video blocks now use the first visual reference as the scene when
