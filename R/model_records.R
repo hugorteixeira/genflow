@@ -244,5 +244,8 @@
       (operation == "text.generate" && "vision" %in% record$pending &&
        "add_img" %in% inputs && !length(setdiff(inputs, "add_img"))))
     return(list(compatible = NA, reason = "Suporte ainda n\u00e3o documentado para este modelo", missing = list()))
+  if (operation == "video.generate" && "add_img" %in% inputs && !"image" %in% inputs &&
+      !is.null(.gen_video_reference_limit(record$service, record$model)))
+    inputs <- c(inputs, "image")
   .gen_match_routes(record$routes, operation, inputs, FALSE)
 }

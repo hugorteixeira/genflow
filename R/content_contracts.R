@@ -89,6 +89,19 @@
       for (e in gen_check_schema(args$output_schema)$errors) { e$path <- paste0("/args/output_schema",e$path); errors[[length(errors)+1L]] <- e }
     }
   }
+  # Prepare the binding before deriving ports, checking the model and
+  # compiling the workflow. Keep explicit frames and all input keys intact.
+  reference_limit <- if (ai && block == "content" && identical(args$content_type, "video") &&
+                         .gen_object(args$ai)) .gen_video_reference_limit(args$ai$service, args$ai$model)
+  if (!is.null(reference_limit)) {
+    roles <- vapply(args$additions, function(x) x$role, character(1))
+    refs <- which(roles == "reference_image")
+    if (length(refs) && !"video_image" %in% roles)
+      args$additions[[refs[1L]]]$role <- "video_image"
+    if (length(refs) + sum(roles == "video_image") > reference_limit)
+      errors[[length(errors)+1L]] <- .gen_issue("image_reference_limit", "/args/additions",
+                                                params=list(limit=reference_limit))
+  }
   values <- .gen_piece_values(block,args)
   for (entry in values) errors <- c(errors,.gen_piece_value_errors(entry$value,paste0("/args",entry$path)))
   for (i in seq_along(args$additions)) {
@@ -140,7 +153,13 @@
         if (!support) add("image_not_supported","/additions")
       }
       call <- gen_validate_call(spec[["function"]],params,agent$contract_version,bound,check_capabilities)
-      for (e in call$errors) { e$path <- sub("^/args","/args/ai/parameters",e$path); errors[[length(errors)+1L]] <- e }
+      for (e in call$errors) {
+        if (!is.null(reference_limit) && !"image" %in% bound && e$code == "unsupported_model_inputs" &&
+            identical(e$path, "/args/model")) {
+          e <- .gen_issue(e$code, "/args/additions", gen_error_message("video_scene_image_required"))
+        } else e$path <- sub("^/args","/args/ai/parameters",e$path)
+        errors[[length(errors)+1L]] <- e
+      }
     }
   }
   list(errors=errors,args=args)

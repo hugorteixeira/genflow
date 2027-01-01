@@ -78,6 +78,15 @@
   })
 })
 
+# H3 consumes a single ordered sequence of pictures. At the piece boundary
+# the first reference can supply the scene, including on a paired machine.
+# Direct gen_video() calls still use the explicit image / add_img contract.
+.gen_video_reference_limit <- function(service, model) {
+  if (!identical(service, "local-native") || !.gen_scalar(model)) return(NULL)
+  profile <- .gen_media_profile(service, model, "gen_video")
+  .gen_native_video_profiles[[profile]]$references
+}
+
 # Resolve the model's nominal tiers to the actual pixel grid for this ratio.
 # API clients can read the entire table from gen_model_routes() without a UI.
 .gen_h3_controls <- function(schema, profile, args) {
@@ -91,6 +100,7 @@
   preview <- .gen_scalar(args$resolution) && args$resolution %in% profile$previews
   if (preview) labels[[args$resolution]] <- paste(args$resolution, "· prévia antiga")
   props <- schema$properties
+  props$image[["x-ui"]]$first_reference_as_scene <- !is.null(profile$references)
   props$resolution[["x-ui"]]$enum_labels <- labels
   props$resolution$default <- profile$resolutions[[1L]]
   props$resolution$description <- paste(

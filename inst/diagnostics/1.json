@@ -170,6 +170,7 @@
     "openai_effort_invalid": {"message": "Escolha um nível de raciocínio aceito por este modelo da OpenAI ou deixe o padrão.", "category": "validation"},
     "openai_temperature_unsupported": {"message": "A temperatura é omitida para este modelo e nível de raciocínio.", "category": "validation"},
     "unsupported_model_inputs": {"message": "O modelo não aceita a operação ou as entradas desta peça.", "category": "validation"},
+    "video_scene_image_required": {"message": "Falta uma imagem para gerar o vídeo.", "hint": "Em Adendos, conecte uma imagem em Quadro ou Referência. Se não houver Quadro, a primeira referência será a imagem da cena.", "category": "validation"},
     "unsupported_modality": {"message": "Este tipo de agente não é suportado pelo executor de lotes.", "category": "validation"},
     "vote_trigger": {"message": "O marcador de voto não contém caracteres reconhecíveis.", "hint": "Use um marcador como opção ou alternativa.", "category": "validation"},
     "vote_tie": {"message": "A votação terminou empatada.", "hint": "Confira os votos ou altere a regra de desempate.", "category": "workflow"},

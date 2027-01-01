@@ -31,6 +31,50 @@ test_that("portable image and video destinations preserve their native profiles"
   expect_equal(gen_block_configuration("gen_video",native,pika)$arguments$properties$steps$default,6L)
 })
 
+test_that("H3 video pieces accept the first visual reference as the scene on host and Worker", {
+  address <- "pc:12345678-1234-1234-1234-123456789abc:"
+  models <- c("pika-h3-flex-ref2va-q4_k_m", "minimax-h3-ref2va-pruned-q4_k_m",
+              "hyperflow-h3-flash-ref2va-q4_k_m")
+  ref <- list(role="reference_image",value=list(input="flux"))
+  extra <- list(role="reference_image",value=list(asset="character"))
+  frame <- list(role="video_image",value=list(input="frame"))
+  text <- list(role="context_text",value=list(text="Soft light"))
+  piece <- function(model, additions, service="local-native") {
+    gen_validate_call("content",list(content_type="video",source="ai",additions=additions,
+      ai=list(service=service,model=model,content=list(list(text="A sailboat moves.")))))
+  }
+  for (model in c(models, paste0(address,models))) {
+    single <- piece(model,list(ref))
+    expect_true(single$valid)
+    expect_identical(single$args$ai$model,model)
+    expect_identical(single$args$additions,list(list(role="video_image",value=ref$value)))
+    more <- piece(model,list(text,ref,extra))
+    expect_true(more$valid)
+    expect_identical(more$args$additions,c(list(text),single$args$additions,list(extra)))
+    expect_identical(piece(model,list(extra))$args$additions[[1]]$value,extra$value)
+    explicit <- piece(model,list(ref,frame,extra))
+    expect_true(explicit$valid)
+    expect_identical(explicit$args$additions,list(ref,frame,extra))
+    absent <- piece(model,list(text))
+    expect_false(absent$valid)
+    expect_equal(absent$errors[[1]]$message_key,"video_scene_image_required")
+    expect_equal(absent$errors[[1]]$path,"/args/additions")
+    expect_false(piece(model,list(ref,frame,frame))$valid)
+    expect_false(piece(model,list(ref,list(role="video_audio",value=list(input="sound"))))$valid)
+  }
+  expect_true(piece(models[1],rep(list(ref),9L))$valid)
+  expect_false(piece(models[1],rep(list(ref),10L))$valid)
+  choices <- gen_model_choices("local-native","video.generate","add_img",directory=withr::local_tempdir())
+  expect_true(all(choices$compatible[match(models,choices$model)]))
+  expect_false(any(choices$needs_inputs[match(models,choices$model)]))
+  for (model in c("wan2.2-ti2v-5b-q8_0","hunyuanvideo1.5-i2v-480p-cfg-q4_k_m",paste0("pc:bad:",models[1]))) {
+    wrong <- piece(model,list(ref))
+    expect_false(wrong$valid)
+    expect_identical(wrong$args$additions,list(ref))
+  }
+  expect_identical(piece(models[1],list(ref),"fal")$args$additions,list(ref))
+})
+
 test_that("media discovery checks all files and limits backend selection to local devices", {
   dir <- withr::local_tempdir()
   withr::local_envvar(c(GENFLOW_SDCPP_BACKEND="vulkan0", GENFLOW_SDCPP_BIN=unname(Sys.which("Rscript")), GENFLOW_SDCPP_MAX_VRAM="10",

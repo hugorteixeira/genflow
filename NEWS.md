@@ -1,3 +1,9 @@
+# genflow 0.0.68
+
+- H3 video blocks now use the first visual reference as the scene when
+  there is no explicit frame. This works locally and on a paired Worker.
+  The model picker, validation and prepared inputs follow the same rule.
+
 # genflow 0.0.67
 
 - Pair a Worker account, select a device and model, submit local speech and media tasks, manage approvals and collect results from R.
