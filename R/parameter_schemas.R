@@ -78,7 +78,7 @@
     properties <- gen_block_contracts(block)$arguments$properties
     known <- names(properties)
     owned <- names(Filter(function(x) identical(x[["x-owner"]], "runtime"), properties))
-    allowed <- setdiff(known, c(owned, .gen_parameter_protected))
+    allowed <- setdiff(known, c(owned, .gen_parameter_protected, if (block=="gen_img") "image_preset"))
     for (key in setdiff(names(schema$properties), allowed)) add(.gen_pointer("/properties", key), "parameter_schema_reserved")
     # A profile only adds constraints to canonical arguments. Model options are
     # the dedicated extensible object, validated separately against its schema.

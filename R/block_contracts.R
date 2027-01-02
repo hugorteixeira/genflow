@@ -280,6 +280,9 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
   if (block %in% c("gen_video", "gen_img") && is.character(args[["add_img"]]) &&
       is.null(dim(args$add_img)) && length(args$add_img) > 1L)
     args$add_img <- as.list(unname(args$add_img))
+  if (block == "gen_video" && identical(args$service, "vgenv") && is.character(args$reference_sound) &&
+      is.null(dim(args$reference_sound)) && length(args$reference_sound) > 1L)
+    args$reference_sound <- as.list(unname(args$reference_sound))
   if (block %in% c("content","transcribe","judge")) {
     args <- gen_normalize_object(args,"ai")
     if (.gen_object(args$ai)) args$ai <- gen_normalize_object(args$ai,c("parameters","fixture"))
@@ -288,6 +291,15 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
   runtime_only <- names(Filter(function(p) isTRUE(p[["x-runtime-only"]]),schema$properties))
   args <- .gen_apply_defaults(args,schema,c(bound,if (portable) runtime_only else character()))
   args <- .gen_argument_defaults(args, contract, bound)
+  if (block=="gen_img" && is.null(args$image_preset) && .gen_scalar(args$service) &&
+      args$service %in% c("fal","replicate") && .gen_scalar(args$model) && check_capabilities)
+    args["image_preset"] <- list(.gen_grid_preset(args,supplied))
+  if (block=="gen_img" && !is.null(args$image_preset) && .gen_scalar(args$service) && .gen_scalar(args$model)) {
+    size <- .gen_image_prepare_size(args, supplied, bound, bindings_known, check_capabilities)
+    args <- size$args
+    supplied <- size$supplied %||% supplied
+    errors <- c(errors, size$errors)
+  }
   parameters <- .gen_prepare_parameter_args(args, contract, supplied, bound, check_capabilities)
   args <- parameters$args
   if (block == "gen_tts" && identical(args$service, "local-native") && .gen_is_mimi(args$model))
@@ -311,9 +323,9 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
   }
   if (identical(block,"gen_img")) {
     if (.gen_is_flux3(block, args$service, args$model)) {
-      for (key in c("h", "y")) if (usable(key) && args[[key]] %% 16 != 0)
+      for (key in c("h", "y")) if (usable(key) && args[[key]] %% .gen_flux3_step != 0)
         add(key, gen_error_message("image_native_dimensions"), "image_native_dimensions")
-      if (usable("h") && usable("y") && as.double(args$h) * args$y > 64e6)
+      if (usable("h") && usable("y") && as.double(args$h) * args$y > .gen_image_max_pixels)
         add("y", gen_error_message("image_native_pixels"), "image_native_pixels")
     }
     if (usable("service") && identical(args$service,"openai") && usable("model") &&
@@ -354,6 +366,8 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
         add("model", gen_error_message("unsupported_model_inputs"), "unsupported_model_inputs")
     }
     if (args$service == "local-native" && block %in% c("gen_img", "gen_sfx", "gen_music")) strict <- TRUE
+    if (block == "gen_video" && identical(args$service,"vgenv"))
+      .vgenv_validate_media(args, roles, bindings_known, add)
     if(strict) {
       match <- .gen_match_routes(routes,contract$studio$id,roles,complete=bindings_known)
       if (!match$compatible) {

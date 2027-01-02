@@ -787,9 +787,13 @@ gen_batch <- function(qty = 8,
           cache_entry <- NULL
         } else {
           keep_inference <- function(result) {
+            # An accepted vgenv ID can be polled again. A lost submission
+            # response must not silently get a new key on batch recovery.
+            if (identical(result$service,"vgenv") &&
+                (!is.null(result$video_receipt) || identical(result$error$outcome,"unknown"))) return(TRUE)
             identical(result$error$stage,"persistence") ||
               (identical(result$status_api,"ERROR") && (identical(result$inference_status,"SUCCESS") ||
-                (result$content_type %in% c("image","audio") && identical(result$error$outcome,"unknown"))))
+                (isTRUE(result$content_type %in% c("image","audio")) && identical(result$error$outcome,"unknown"))))
           }
           pending_indices <- which(vapply(seq_len(qty), function(idx) {
             result <- cache_entry$results[[idx]]

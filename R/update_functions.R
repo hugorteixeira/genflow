@@ -1960,12 +1960,13 @@
   )
   update_result <- do.call(update_function, call_args)
   staged_path <- file.path(staging_dir, paste0(provider, ".csv"))
-  .genflow_validate_catalog_file(
+  staged <- .genflow_validate_catalog_file(
     staged_path,
     provider = provider,
     allow_empty = allow_empty
   )
 
+  audit <- .gen_size_audit(provider,staged,staging_dir)
   final_path <- file.path(directory, paste0(provider, ".csv"))
   promoted <- promote_fn(staged_path, final_path)
   if (!isTRUE(promoted) || !file.exists(final_path)) {
@@ -1974,7 +1975,7 @@
   if (verbose) {
     message("Published validated catalog '", basename(final_path), "'.")
   }
-  invisible(update_result)
+  invisible(list(result=update_result,media_sizes=audit))
 }
 
 #' Update provider model lists and write CSVs
@@ -1984,7 +1985,8 @@
 #'
 #' Each provider runs in an isolated staging directory. Its CSV must contain
 #' `service` or `provider`, plus `model`, `type`, `pricing`, and `description`,
-#' and is atomically published only after validation. A failed update never
+#' and is atomically published only after validation. Image and video size
+#' controls are discovered and audited in that same update. A failed update never
 #' truncates the previous provider catalog.
 #'
 #' The interactive interface preflights provider credentials before calling this
@@ -2003,7 +2005,10 @@
 #' @param verbose Logical flag to print progress messages.
 #' @param fail_on_error Logical. If TRUE, provider failures are collected and raised as an error after attempted updates.
 #'
-#' @return Invisibly returns the model directory path with attributes describing updated and failed providers, including canonical `diagnostics` for failures.
+#' @return Invisibly returns the model directory path with attributes describing
+#'   updated and failed providers, canonical `diagnostics` for failures and
+#'   `media_sizes` counts by provider and operation (configured, suggested or
+#'   provider-controlled). No inference requests are made.
 #' @examples
 #' # Update all providers to the default directory
 #' # gen_update_models()
@@ -2067,6 +2072,7 @@ gen_update_models <- function(provider = NULL, directory = NULL, verbose = TRUE,
   total_providers <- length(providers_to_update)
   current_provider <- 0
   updated_providers <- character()
+  media_sizes <- list()
   failures <- list()
 
   # Update each selected provider
@@ -2076,13 +2082,14 @@ gen_update_models <- function(provider = NULL, directory = NULL, verbose = TRUE,
       update_info <- update_functions[[prov]]
       if (verbose) message(sprintf("%d/%d - Updating %s...", current_provider, total_providers, update_info$name))
       tryCatch({
-        .genflow_run_catalog_update(
+        published <- .genflow_run_catalog_update(
           provider = prov,
           update_function = update_info$func,
           directory = directory,
           verbose = verbose,
           allow_empty = isTRUE(update_info$allow_empty)
         )
+        media_sizes[[prov]] <- published$media_sizes
         updated_providers <- c(updated_providers, prov)
       }, error = function(e) {
         failures[[prov]] <<- e
@@ -2127,6 +2134,7 @@ gen_update_models <- function(provider = NULL, directory = NULL, verbose = TRUE,
 
   result <- directory
   attr(result, "updated_providers") <- updated_providers
+  attr(result, "media_sizes") <- media_sizes
   attr(result, "failed_providers") <- names(failures)
   attr(result, "failures") <- lapply(failures, conditionMessage)
   diagnostics <- lapply(names(failures),function(service) {

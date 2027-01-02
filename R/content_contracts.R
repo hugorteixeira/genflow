@@ -111,6 +111,7 @@
   }
   for (role in names(gen_block_contracts("content")$roles)) {
     limit <- gen_block_contracts("content")$roles[[role]]$max
+    if (role == "reference_sound" && ai && .gen_object(args$ai) && identical(args$ai$service, "vgenv")) limit <- 3L
     count <- sum(vapply(args$additions,function(x) .gen_object(x) && identical(x$role,role),logical(1)))
     if (!is.null(limit) && count>limit) add("content_cardinality","/additions")
   }

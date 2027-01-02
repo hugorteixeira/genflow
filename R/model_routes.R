@@ -7,6 +7,7 @@
 }
 
 .gen_video_routes <- function(service, model) {
+  if (service == "vgenv") return(.vgenv_routes(model))
   make <- function(inputs=character(), required=character(), limits=list())
     .gen_route("video.generate", inputs, "video", required, service, model, limits=limits)
   if (service == "modal" && identical(model, .gen_modal_model))
@@ -147,7 +148,7 @@
   if (service == "openai") return(.openai_routes(.openai_record(model)))
   if (service == "local-native" && model == .gen_flux3_id)
     return(list(.gen_route("image.generate", "add_img", "image", transport = service, source = model,
-      limits = list(min_images = 0L, max_images = .gen_flux3_max_refs, dimension_multiple = 16L))))
+      limits = list(min_images = 0L, max_images = .gen_flux3_max_refs, dimension_multiple = .gen_flux3_step))))
   if (service == "local-native") return(c(.gen_native_sound_routes(model), .gen_video_routes(service, model)))
   if (model %in% .stt_file_models[[service]]) {
     source <- if (service == "gemini") paste0("https://generativelanguage.googleapis.com/v1beta/models/",model) else
@@ -273,6 +274,8 @@
     for(i in seq_along(routes)) {
       routes[[i]]$revision <- x$canonical_slug
       routes[[i]]$limits <- c(routes[[i]]$limits,x[intersect(names(x),c("supported_frame_images","supported_durations","generate_audio","upscale_factor"))])
+      if (!is.null(routes[[i]]$transport))
+        routes[[i]]$limits <- .gen_openrouter_video_limits(x,routes[[i]]$limits)
     }
     type <- "Video"
   }
@@ -370,6 +373,15 @@ gen_model_routes <- function(service,model,directory=NULL) {
     if (length(routes) && !is.null(routes[[1L]]$revision)) {
       for (i in seq_along(reviewed)) if (is.null(reviewed[[i]]$revision)) reviewed[[i]]$revision <- routes[[1L]]$revision
     }
+    # Reapply the reviewed input contract, keeping size evidence from a
+    # qualified endpoint. A catalog must never replace the reviewed transport.
+    media <- Filter(function(r) identical(r$operation,"video.generate") && identical(r$transport,service),routes)
+    if (length(media)) {
+      facts <- media[[1L]]$limits
+      keys <- intersect(names(facts),c("size_defaults","resolution_field","resolution_values","resolution_numeric",
+        "supported_sizes","pixel_grid","resolutions","aspect_ratios","supported_durations","duration_field","duration_type","durations"))
+      for (i in seq_along(reviewed)) reviewed[[i]]$limits[keys] <- facts[keys]
+    }
     return(reviewed)
   }
   if(length(routes)) routes else reviewed
@@ -401,6 +413,11 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
   if(!.gen_scalar(service)) stop("Select a provider.")
   service <- .genflow_normalize_service_alias(service)
   df <- gen_models(service,directory)
+  if (service == "vgenv" && !nrow(df) && identical(operation,"video.generate")) {
+    # Only an authenticated refresh can advertise a project's restricted Origin tiers.
+    df <- .vgenv_catalog()
+    df$source_file <- ""
+  }
   if (identical(operation,"model3d.generate")) {
     profiles <- gen_3d_models(service)
     df <- df[FALSE,,drop=FALSE]
@@ -441,6 +458,7 @@ gen_model_choices <- function(service,operation,inputs=character(),directory=NUL
     manual <- !service %in% c("local-native", "assemblyai", "cloudflare", "voicegain", "elevenlabs", "comfyui")
     return(.gen_qualify_choices(df, operation, inputs, directory, manual, empty_inputs))
   }
+  if (service == "vgenv") return(.gen_qualify_choices(df, operation, inputs, directory, FALSE, empty_inputs))
   if (service == "qwencloud") {
     for (entry in .qwencloud_catalog_entries()) {
       if (!entry$model %in% df$model) {

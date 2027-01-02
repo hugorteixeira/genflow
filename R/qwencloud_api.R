@@ -336,13 +336,11 @@
     stop("Qwen Cloud image dimensions must be positive numbers.", call. = FALSE)
   }
   model_l <- tolower(trimws(as.character(model %||% "")[[1L]]))
-  if (model_l %in% c("qwen-image", "qwen-image-plus", "qwen-image-max")) {
-    presets <- data.frame(
-      size = c("1664*928", "1472*1140", "1328*1328", "1140*1472", "928*1664"),
-      ratio = c(1664 / 928, 1472 / 1140, 1, 1140 / 1472, 928 / 1664),
-      stringsAsFactors = FALSE
-    )
-    return(presets$size[[which.min(abs(log(presets$ratio) - log(w / h)))]])
+  if (.gen_qwen_fixed(model_l)) {
+    presets <- .gen_qwen_sizes()
+    ratios <- vapply(presets,function(p) p$width/p$height,numeric(1))
+    size <- presets[[which.min(abs(log(ratios)-log(w/h)))]]
+    return(sprintf("%d*%d",size$width,size$height))
   }
   # Qwen-Image 2.0/2.1/3.0 & Wan 2.7 Image accept flexible W*H in [512, 2048].
   scale <- 1

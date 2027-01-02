@@ -23,7 +23,10 @@
     if(length(refs)) body$input_references <- refs
     if(!is.null(duration_seconds)) body$duration <- as.integer(duration_seconds)
     if(!is.null(aspect_ratio)) body$aspect_ratio <- aspect_ratio
-    if(!is.null(resolution)) body$resolution <- resolution
+    if(!is.null(resolution)) {
+      layout <- .gen_video_wire_size(limits,resolution)
+      body[names(layout)] <- layout
+    }
     x <- .gen_media_request(service,"POST","/api/v1/videos",body,budget())
     id <- x$id
   } else {

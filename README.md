@@ -288,6 +288,70 @@ without another inference. Receipts can contain expiring URLs or image bytes;
 store them with your job, not in public diagnostics. Batch automatic recovery
 retains these failures for explicit media recovery. Invalid media stays invalid.
 
+#### Image and video size discovery
+
+A model list update also refreshes the sizing metadata. The update reads
+the provider's catalog and published schemas once. Both full and single-model
+updates use the same schema reader. Missing fields stay unavailable. A failed
+audit leaves the previous CSV in place. No generation requests are made.
+
+```r
+updated <- gen_update_models("openrouter", fail_on_error = TRUE)
+attr(updated, "media_sizes")$openrouter
+
+cfg <- gen_block_configuration("gen_video", "openrouter", "google/veo-3.1")
+size <- cfg$arguments[["x-ui"]]$media_size
+size$resolutions
+size$ratios
+size$exact
+```
+
+The coverage report separates models with documented controls, suggested
+sizes, and provider-controlled output. If an endpoint publishes an exact size,
+pass it as `resolution = "1280x720"` with no aspect ratio. For other endpoints
+choose a published tier and ratio. The adapter restores the provider's
+spelling and data type. Previews use a known canvas or the native generator's
+own calculation. An omitted option retains the model's default.
+
+For fal and Replicate, `pixel_options` can accompany a named size menu.
+Use `image_preset = list(width = 1024L, height = 768L)` on supported image
+models. Both axes are checked against the discovered bounds, increments and
+enumerations before submission. Use the explicit preset for a provider grid
+even if its size happens to match the old generic defaults. The presence of
+two field names alone does not establish a valid grid.
+
+#### Choosing image sizes
+
+Read the installed model's options offline via the same configuration used
+by the editor. A numeric choice is stored as a width (`y`) and height (`h`).
+Existing calls that supply those fields keep their sizing behavior.
+
+```r
+model <- "flux-3-image-klein-q8_0"
+cfg <- gen_block_configuration("gen_img", "local-native", model, resolve = TRUE)
+sizes <- cfg$arguments[["x-ui"]]$media_size
+sizes$presets
+
+wide <- list(aspect_ratio = "16:9", resolution = "1K")
+gen_image_dimensions("local-native", model, wide)  # y = 1360, h = 768
+```
+
+The `pixels` mode includes the step and suggested dimension pairs. Klein
+follows the [official resolution selector](https://huggingface.co/spaces/black-forest-labs/flux-3-image-klein/commit/c4366152fee6bc732edda1e3dc96bf85dd795dc1)
+for 1K, 2K and 4K. The pixel budget is based on an equivalent square.
+Edges are rounded to multiples of 16 and capped at 4096 for these presets.
+Choose `720p` or `UHD` for exact 1280 × 720 or 3840 × 2160 output at 16:9.
+Large outputs require more GPU memory. For automatic framing, pass
+`image_preset = list(aspect_ratio = "auto", resolution = "1K")` and
+`add_img` to `gen_img()`. Only the first reference sets the aspect ratio.
+
+The `fixed` mode offers exact size pairs. In `choices` mode, use the tokens
+in `ratios` and `resolutions`, for example `image_preset = list(aspect_ratio =
+"9:16", resolution = "2K")` on an OpenRouter model advertising both options.
+The provider determines final pixel dimensions. The full update includes size enums. To refresh one fal or Replicate
+model separately, use `gen_refresh_model_schema()`. The `provider` mode has no confirmed size control. The request is
+validated again when it runs, so an unavailable choice fails before submission.
+
 #### Local FLUX 3 Image Klein
 
 ```r
@@ -955,6 +1019,54 @@ clip <- gen_video("Wind gently moves the leaves in a sunlit garden",
                   duration_seconds = 2L, seed = 42L)
 clip$response_value
 ```
+
+### MiniMax H3 through vgenv
+
+Use `gen_model_choices("vgenv", "video.generate")` to browse Base and
+Cinematic offline. Each model ID includes a tier such as `base/swift` or
+`cinematic/standard`. After configuring the project key in `VGENV_API_KEY`,
+run `gen_update_models("vgenv")` to list authorized tiers, including Origin
+when enabled. An empty or malformed refresh preserves the previous catalog.
+
+```r
+# Offline, in millionths of USD for the entire batch
+estimate <- gen_video_estimate("base/swift", duration_seconds = 8, qty = 20)
+estimate$amount_micros / 1e6
+
+# Sends the supplied content to the project for a quote, without creating a job
+prompt <- "Wind moves the leaves of an apple tree in morning light."
+quote <- gen_video_quote(prompt, model = "base/swift", duration_seconds = 8)
+quote$currency
+quote$amount_micros / 1e6
+
+# Paid generation
+video <- gen_video(prompt, service = "vgenv", model = "base/swift",
+                   duration_seconds = 8, resolution = "768p", audio_mode = "mute")
+video$response_value
+video$video_receipt
+```
+
+The defaults are 5 seconds, 768p and 16:9. Use 2–15 seconds at 768p, 4–15
+at 480p or 5–15 at 1080p on Base and Cinematic. Use `image` and/or
+`last_image` for keyframes. For ordered references use `add_img` (up to
+nine PNG, JPEG or WebP images), `reference_clip` (one MP4 below 1080p)
+and `reference_sound` (up to three WAV or MP3 tracks). For speech guidance
+use `audio` with supported keyframes and optionally `audio_mode = "guide_only"`.
+The provider determines available combinations. Quoting actual media sends
+images inline and uploads audio and video as project assets.
+
+The [public price table](https://vgenv.com/pricing) is an estimate. Before
+each paid request Genflow checks the [V4 quote](https://vgenv.com/developers/docs)
+for the exact payload. Creation rechecks the tariff. The receipt keeps
+`quote` and `price` in the currencies returned by the project, usually USD
+or CNY. Inspect the project ledger for settlement after a failure.
+
+For asynchronous work, save the receipt from `gen_video_submit()` and use
+`gen_video_poll()` and `gen_video_collect()` to resume without paying for
+another generation. `gen_video_cancel()` requests cancellation of preparing
+or queued vgenv jobs. For batches, pass a Video agent to `gen_batch_agent()`,
+choose `workers` independently of `qty` and use `checkpoint_each` for durable
+per-item results. Check the project before repeating an uncertain submission.
 
 ### Image to video on a private Modal deployment
 

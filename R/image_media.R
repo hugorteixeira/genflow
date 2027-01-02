@@ -1,6 +1,7 @@
 # One image boundary for every adapter. Provider envelopes are decoded by the
 # adapter; this module only handles explicitly identified media sources.
 .gen_image_limit <- 50 * 1024^2
+.gen_image_max_pixels <- 64e6
 
 .gen_image_tools <- function() {
   if (any(!nzchar(Sys.which(c("ffmpeg", "ffprobe")))))
@@ -110,7 +111,7 @@
   s <- if (length(streams) == 1L) streams[[1L]] else NULL
   codec <- switch(format, png="png", jpeg="mjpeg", webp="webp")
   if (is.null(s) || !identical(s$codec_name,codec) || is.null(s$width) || is.null(s$height) ||
-      s$width <= 0 || s$height <= 0 || s$width * s$height > 64e6 ||
+      s$width <= 0 || s$height <= 0 || as.double(s$width) * s$height > .gen_image_max_pixels ||
       (!is.null(s$nb_frames) && !identical(s$nb_frames,"N/A") && as.numeric(s$nb_frames) != 1))
     .gen_stop("image_invalid", stage="output_validation")
   decoded <- tryCatch(processx::run("ffmpeg", c("-v","error","-xerror","-threads","1",
@@ -128,13 +129,17 @@
   if (!isTRUE(spec$supported)) .gen_stop("image_references_unsupported", path="/args/add_img", stage="preflight")
   if (length(add_img) < (spec$min_images %||% 0L)) .gen_stop("unsupported_model_inputs",path="/args/add_img",stage="preflight")
   if (length(add_img) > spec$max_images) .gen_stop("image_reference_limit", params=list(limit=spec$max_images), path="/args/add_img", stage="preflight")
-  lapply(seq_along(add_img), function(i) tryCatch({
+  first <- NULL
+  values <- lapply(seq_along(add_img), function(i) tryCatch({
     image <- .gen_image_inspect(.gen_image_bytes(.gen_image_source(add_img[[i]]), budget(), allow_file=TRUE), budget())
+    if (i==1L && service=="local-native") first <<- image$metadata
     uri <- paste0("data:",image$metadata$mime,";base64,",openssl::base64_encode(image$bytes))
     if (nchar(uri,type="bytes") > spec$max_data_uri) .gen_stop("image_reference_size")
     uri
   }, error=function(e) .gen_stop(gen_diagnostic(e, stage="preflight", outcome="not_started",
     path=paste0("/args/add_img/",i-1L)))))
+  attr(values,"first_image") <- first
+  values
 }
 
 .gen_image_publish <- function(receipt, directory, label, budget, download=.gen_image_download, resolve=.gen_img_resolve_image_receipt) {

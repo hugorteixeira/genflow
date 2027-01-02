@@ -117,6 +117,19 @@
         "default": 1920,
         "title": "Largura (px)"
       },
+      "image_preset": {
+        "type": ["object", "null"],
+        "default": null,
+        "properties": {
+          "width": {"type": "integer", "minimum": 1},
+          "height": {"type": "integer", "minimum": 1},
+          "aspect_ratio": {"type": "string", "minLength": 1, "maxLength": 64},
+          "resolution": {"type": "string", "minLength": 1, "maxLength": 64}
+        },
+        "additionalProperties": false,
+        "title": "Formato da imagem",
+        "x-ui": {"hidden": true}
+      },
       "model_version": {
         "type": [
           "string",

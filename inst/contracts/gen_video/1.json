@@ -76,6 +76,7 @@
         "x-default-by": {
           "field": "service",
           "values": {
+            "vgenv": "base/swift",
             "modal": "wan2.2-i2v-a14b-lightx2v-720p",
             "local-native": "wan2.2-ti2v-5b-q8_0",
             "fal": "fal-ai/kling-video/ai-avatar/v2/standard",
@@ -215,20 +216,7 @@
           "string",
           "null"
         ],
-        "enum": [
-          null,
-          "16:9",
-          "9:16",
-          "1:1",
-          "4:3",
-          "3:4",
-          "21:9",
-          "9:21",
-          "3:2",
-          "2:3",
-          "5:4",
-          "4:5"
-        ],
+        "pattern": "^([1-9][0-9]{0,4}:[1-9][0-9]{0,4}|auto|match_input_image)$",
         "default": null,
         "title": "Proporção"
       },
@@ -237,15 +225,7 @@
           "string",
           "null"
         ],
-        "enum": [
-          null,
-          "360p",
-          "480p",
-          "720p",
-          "768p",
-          "1080p",
-          "4k"
-        ],
+        "pattern": "^[a-z0-9][a-z0-9_ .*-]{0,63}$",
         "default": null,
         "title": "Resolução"
       },
@@ -261,11 +241,26 @@
       "seed": {
         "type": ["integer", "null"],
         "minimum": 0,
-        "maximum": 2147483647,
+        "maximum": 281474976710654,
         "default": null,
         "title": "Semente",
         "description": "A semente padrão é 42. Troque o valor para gerar outra variação.",
-        "x-ui": {"service": ["local-native"]}
+        "x-ui": {"service": ["local-native", "vgenv"]}
+      },
+      "prompt_optimization": {
+        "type": ["string", "null"], "default": null,
+        "enum": [null, "enhance", "raw"], "title": "Tratamento do prompt",
+        "x-ui": {"service": ["vgenv"], "enum_labels": {"enhance": "Otimizar na vgenv", "raw": "Manter o texto original"}}
+      },
+      "audio_mode": {
+        "type": ["string", "null"], "default": null,
+        "enum": [null, "full", "mute", "guide_only"], "title": "Áudio do vídeo",
+        "x-ui": {"service": ["vgenv"], "enum_labels": {"full": "Áudio completo", "mute": "Sem áudio", "guide_only": "Somente a fala guia"}}
+      },
+      "preserve_source_audio": {
+        "type": ["boolean", "null"], "default": null,
+        "title": "Manter o áudio do vídeo de referência",
+        "x-ui": {"service": ["vgenv"]}
       },
       "negative_prompt": {
         "type": ["string", "null"],
@@ -276,10 +271,9 @@
         "x-ui": {"service": ["local-native"]}
       },
       "reference_sound": {
-        "type": [
-          "string",
-          "null"
-        ],
+        "type": ["string", "array", "null"],
+        "items": {"type": "string", "pattern": "\\S"},
+        "minItems": 1, "maxItems": 3,
         "default": null,
         "pattern": "\\S",
         "title": "Áudio de referência para vídeo",

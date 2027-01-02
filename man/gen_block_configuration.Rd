@@ -33,7 +33,10 @@ profile is supplied. FALSE uses only the supplied parameter configuration.}
 }
 \value{
 \code{arguments} for controls (including \code{x-ui.unsupported}, \code{disabled} and \code{reason}), the
-selected \code{parameter_schema}, \code{valid}, and canonical \code{errors}. The projection
+selected \code{parameter_schema}, \code{valid}, and canonical \code{errors}. Image and video
+configurations share \code{arguments[["x-ui"]]$media_size} for pixel presets,
+exact sizes, provider choices or provider-controlled output. For images,
+\code{image_size} is a compatibility alias. The projection
 is not a standalone validation schema: cross-field rules and multiple
 patterns remain enforced by the canonical validator. Complex values are
 editable as JSON. Absence of a profile property inherits the base contract.

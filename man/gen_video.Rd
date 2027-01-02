@@ -31,6 +31,9 @@ gen_video(prompt, ...)
   seed = NULL,
   negative_prompt = NULL,
   last_image = NULL,
+  prompt_optimization = NULL,
+  audio_mode = NULL,
+  preserve_source_audio = NULL,
   ...
 )
 
@@ -46,7 +49,7 @@ gen_video(prompt, ...)
 \item{audio}{Local speech audio, including custom TTS output.}
 
 \item{service}{Use \code{local-native} for Wan, FastWan, HunyuanVideo or MiniMax H3 with stable-diffusion.cpp
-and Vulkan. Other services are fal, replicate, gemini, openrouter, qwencloud and modal.}
+and Vulkan. Other services are fal, replicate, gemini, openrouter, qwencloud, vgenv and modal.}
 
 \item{model}{Qualified endpoint returned by the video contract.}
 
@@ -66,7 +69,7 @@ and Vulkan. Other services are fal, replicate, gemini, openrouter, qwencloud and
 
 \item{reference_clip}{Optional visual reference clip for video generation.}
 
-\item{reference_sound}{Optional audio reference accompanying a reference clip.}
+\item{reference_sound}{Optional audio reference. vgenv accepts one to three MP3/WAV files.}
 
 \item{add_img}{Optional character vector/list of additional visual reference images (characters, scenery, style).}
 
@@ -74,16 +77,24 @@ and Vulkan. Other services are fal, replicate, gemini, openrouter, qwencloud and
 
 \item{aspect_ratio}{Optional output aspect ratio (e.g. \code{"16:9"}, \code{"9:16"}) when supported by the model.}
 
-\item{resolution}{Optional output resolution tier (e.g. \code{"360p"}, \code{"720p"}, \code{"1080p"}, \code{"4k"}) when supported by the model.}
+\item{resolution}{Optional output resolution tier (e.g., \code{"720p"}, \code{"4k"}).
+Models advertising an exact size or a width/height grid also accept
+\code{"WIDTHxHEIGHT"} without \code{aspect_ratio}. See \code{\link[=gen_block_configuration]{gen_block_configuration()}}.}
 
 \item{steps}{Local sampling steps. Wan and MiniMax H3 default to 20 and HunyuanVideo to 50.
 FastWan requires 3 and Pika H3 Flex requires 6. HyperFlow H3 Flash accepts 3 (experimental), 4, 6 (default) or 8.}
 
-\item{seed}{Local seed (default 42).}
+\item{seed}{Local seed (default 42) or vgenv seed (random when omitted).}
 
 \item{negative_prompt}{Optional description of artifacts to avoid with Wan Q8_0 only.}
 
-\item{last_image}{Optional final frame for pi-H3 1.5 FL2VA. Can be supplied without an initial image.}
+\item{last_image}{Optional final frame for pi-H3 1.5 FL2VA or vgenv. Can be supplied without an initial image.}
+
+\item{prompt_optimization}{vgenv prompt mode, "enhance" (default) or "raw".}
+
+\item{audio_mode}{vgenv audio, "full" (default), "mute" or "guide_only".}
+
+\item{preserve_source_audio}{Use the original reference clip soundtrack on vgenv.}
 }
 \value{
 A common Genflow result. Remote jobs include a video_receipt for recovery.
@@ -104,4 +115,7 @@ at 16:9). H3 preserves the native pixel dimensions. The silent MP4 includes
 the first frame plus 16 frames per second for FastWan or 24 for the other
 models. Native render dimensions align to 32 pixels. Set \code{GENFLOW_SDCPP_BIN} and
 \code{GENFLOW_SDCPP_MODELS_DIR} for custom installations.
+With vgenv set VGENV_API_KEY and a model such as "base/swift". Defaults
+are 5 seconds, 768p and 16:9. Submission quotes the requested combination
+before creating a paid job. See \code{\link[=gen_video_estimate]{gen_video_estimate()}} and \code{\link[=gen_video_quote]{gen_video_quote()}}.
 }

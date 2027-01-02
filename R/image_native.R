@@ -2,12 +2,13 @@
 # Keep model IDs portable. Only the host can resolve weights and binaries.
 .gen_flux3_id <- "flux-3-image-klein-q8_0"
 .gen_flux3_max_refs <- 10L
+.gen_flux3_step <- 16L
 .gen_is_flux3 <- function(block, service, model) {
   identical(block, "gen_img") && identical(service, "local-native") && identical(model, .gen_flux3_id)
 }
 
 .gen_flux3_schema <- function() {
-  edge <- list(type = "integer", minimum = 16L, default = 1024L,
+  edge <- list(type = "integer", minimum = .gen_flux3_step, default = 1024L,
     description = "Use múltiplos de 16 pixels. Para 16:9, experimente 1280 × 720.")
   list(type = "object", properties = list(
     y = edge, h = edge,

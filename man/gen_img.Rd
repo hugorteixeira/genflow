@@ -27,6 +27,7 @@ gen_img(prompt, ...)
   add_img = .gen_default("gen_img", "add_img", 3L),
   model_options = .gen_default("gen_img", "model_options", 3L),
   parameter_schema = .gen_default("gen_img", "parameter_schema", 3L),
+  image_preset = .gen_default("gen_img", "image_preset", 3L),
   ...
 )
 
@@ -89,6 +90,13 @@ of these references. Support and limits depend on the selected model.}
 Nonempty options without a snapshot resolve the current schema. For GPT
 Image 2.6 Sunburst, use \code{model_options = list(quality = "xhigh", complexity = "high")}
 and \verb{y = 2048L, h = 1152L} for a widescreen raster image.}
+
+\item{image_preset}{Optional list of \code{aspect_ratio} and/or \code{resolution}
+from \code{gen_block_configuration("gen_img", service, model)$arguments[["x-ui"]]$image_size}.
+A pixel preset resolves to \code{y} and \code{h}. On local Klein, \code{"auto"} follows
+the first reference at the selected tier. Where the model publishes a pixel
+grid, use \code{list(width = 1024L, height = 768L)} to explicitly select pixels.
+Named provider choices are validated and sent in the advertised type.}
 }
 \value{
 Invisibly returns a list with fields such as \code{response_value} (saved file path

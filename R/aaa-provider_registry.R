@@ -7,7 +7,7 @@
   fireworks = "Fireworks", deepinfra = "DeepInfra", hyperbolic = "Hyperbolic",
   hf = "Hugging Face", `local-native` = "Native (local)", comfyui = "ComfyUI (local)",
   `local-openai` = "OpenAI-compatible STT (local)", ollama = "Ollama",
-  llamacpp = "llama-cpp", unsloth = "Unsloth", gemini = "Gemini", qwencloud = "Qwen Cloud", fal = "FAL", replicate = "Replicate", modal = "Modal",
+  llamacpp = "llama-cpp", unsloth = "Unsloth", gemini = "Gemini", qwencloud = "Qwen Cloud", fal = "FAL", replicate = "Replicate", modal = "Modal", vgenv = "vgenv",
   elevenlabs = "ElevenLabs", acestep = "ACE-Step (local)",
   assemblyai = "AssemblyAI", cloudflare = "Cloudflare", voicegain = "Voicegain"
 )
@@ -41,7 +41,7 @@
          modalities = c(text = id %in% text, image = id %in% image, stt = id %in% stt,
                         tts = id %in% c("openai", "replicate", "local-native","gemini","openrouter","qwencloud"), sfx = id %in% c("elevenlabs", "local-native"),
                         music = id %in% c("elevenlabs", "acestep","gemini","openrouter", "local-native"),
-                        video = id %in% c("modal", "fal", "replicate", "gemini", "openrouter", "qwencloud", "local-native"),
+                        video = id %in% c("vgenv", "modal", "fal", "replicate", "gemini", "openrouter", "qwencloud", "local-native"),
                         model3d = id %in% c("local-native","fal","comfyui")),
          text_function = if (id %in% text) paste0(".gen_txt_", id) else NULL,
          model_resolver = if (id %in% setdiff(text, c("openai", "openrouter", "hf"))) paste0(".", id, "_resolve_model") else NULL,
@@ -129,7 +129,7 @@ gen_capabilities <- function(service, model = NULL, reasoning = NULL, directory 
   text <- if (is.null(custom)) isTRUE(spec$modalities[["text"]]) else TRUE
   features <- c(vision = text, tools = text && id != "ollama",
                 reasoning = id %in% c("openai", "openrouter", "hf", "qwencloud", "unsloth"), plugins = id == "openrouter",
-                structured_output = FALSE, streaming = FALSE, durable_jobs = FALSE,
+                structured_output = FALSE, streaming = FALSE, durable_jobs = id == "vgenv",
                 max_output_tokens = id == "openai")
   if (!is.null(custom)) {
     features[c("vision", "tools", "reasoning", "plugins")] <- vapply(

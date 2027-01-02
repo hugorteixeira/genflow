@@ -1,6 +1,6 @@
 # A service and its exact request ID identify a catalog item. An alias is
 # metadata, never a replacement for the ID sent to the provider.
-.gen_routed_services <- c("modal", "openrouter", "gemini", "qwencloud", "fal", "replicate")
+.gen_routed_services <- c("vgenv", "modal", "openrouter", "gemini", "qwencloud", "fal", "replicate")
 .gen_server_stt <- c("assemblyai", "cloudflare", "voicegain", "local-openai")
 
 # Operations and input roles are distinct. In particular, accepting a reference

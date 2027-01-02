@@ -71,6 +71,7 @@
     profile <- NULL
     if (service == "local-native") {
       fixed("poll_interval", list(props$poll_interval$default), "invalid_combination")
+      put("seed",list(maximum=2147483647),"invalid_combination")
       profile <- .gen_native_video_profiles[[args$model]]
       if (!isTRUE(profile$negative)) fixed("negative_prompt", list(NULL), "invalid_combination")
       if (isTRUE(profile$fixed_steps)) fixed("steps", list(NULL, profile$steps), "invalid_combination")
@@ -83,7 +84,11 @@
             "invalid_combination", disabled = length(choices) == 1L)
       }
     } else {
-      for (key in c("steps", "seed", "negative_prompt")) fixed(key, list(NULL), "invalid_combination")
+      for (key in c("steps", if (service != "vgenv") "seed", "negative_prompt")) fixed(key, list(NULL), "invalid_combination")
+    }
+    if (service != "vgenv") {
+      for (key in c("prompt_optimization","audio_mode","preserve_source_audio")) fixed(key,list(NULL),"invalid_combination")
+      put("reference_sound", list(type=list("string","null")), "invalid_combination")
     }
     routes <- Filter(function(r) identical(r$operation,"video.generate") && !is.null(r$transport), gen_model_routes(service,args$model))
     if (length(routes)) {
@@ -91,8 +96,10 @@
       for (key in c("image","last_image","add_img","audio","source_video","reference_clip","reference_sound"))
         if (!key %in% supported_inputs) fixed(key,list(NULL),"unsupported_model_inputs")
       collect <- function(keys) unique(unlist(lapply(routes,function(r) unlist(r$limits[keys],use.names=FALSE)),use.names=FALSE))
-      res <- tolower(as.character(collect(c("resolutions","supported_resolutions"))))
-      res <- intersect(res,unlist(props$resolution$enum,use.names=FALSE))
+      res <- unique(tolower(.gen_video_tokens(collect(c("resolutions","supported_resolutions")))))
+      if (.gen_scalar(args$resolution) && is.null(args$aspect_ratio) &&
+          any(vapply(routes,function(r) !is.null(.gen_video_exact(r$limits,args$resolution)),logical(1))))
+        res <- union(res,args$resolution)
       # Old H3 drafts can explicitly request an engine preview. A frozen
       # catalog from 0.0.61 must never re-enable the removed 720p crop.
       preview <- .gen_scalar(args$resolution) && args$resolution %in% profile$previews
@@ -102,18 +109,27 @@
         put("resolution", list(enum = c(list(NULL),as.list(res))), "video_h3_720p")
       else if (length(res)) put("resolution",list(enum=c(list(NULL),as.list(res))),"invalid_combination")
       else fixed("resolution",list(NULL),"invalid_combination")
-      ratios <- intersect(as.character(collect(c("aspect_ratios","supported_aspect_ratios"))),
-                          unlist(props$aspect_ratio$enum,use.names=FALSE))
+      ratios <- .gen_video_tokens(collect(c("aspect_ratios","supported_aspect_ratios")),TRUE)
       if (preview) ratios <- intersect(ratios, c("16:9","9:16","1:1","4:3","3:4"))
       if (length(ratios)) put("aspect_ratio",list(enum=c(list(NULL),as.list(ratios))),"invalid_combination")
       else fixed("aspect_ratio",list(NULL),"invalid_combination")
       durs <- suppressWarnings(as.integer(collect(c("durations","supported_durations"))))
-      durs <- durs[!is.na(durs) & durs >= 2L]
+      durs <- durs[!is.na(durs) & durs >= 2L & durs <= props$duration_seconds$maximum]
       if (!is.null(profile$canvases) && .gen_scalar(args$resolution) &&
           args$resolution %in% c("360p","480p") && is.numeric(args$duration_seconds) &&
           length(args$duration_seconds) == 1L && args$duration_seconds %in% 2:4)
         durs <- c(durs, args$duration_seconds)
-      if (length(durs)) put("duration_seconds",list(minimum=min(durs),maximum=max(durs)),"invalid_combination")
+      if (service == "vgenv") {
+        resolution <- if (.gen_scalar(args$resolution) && args$resolution %in% res) args$resolution else "768p"
+        durs <- intersect(durs,.vgenv_duration(resolution))
+        if (resolution == "1080p") fixed("reference_clip",list(NULL),"unsupported_model_inputs")
+      }
+      if (length(durs)) {
+        limits <- list(minimum=min(durs),maximum=max(durs))
+        if (length(unique(durs)) < max(durs)-min(durs)+1L)
+          limits$enum <- c(list(NULL),as.list(sort(unique(durs))))
+        put("duration_seconds",limits,"invalid_combination")
+      }
       else fixed("duration_seconds",list(NULL),"invalid_combination")
     }
   }
@@ -213,7 +229,10 @@
 #'   profile is supplied. FALSE uses only the supplied parameter configuration.
 #' @param directory Optional parameter registry directory, as in [gen_models()].
 #' @return `arguments` for controls (including `x-ui.unsupported`, `disabled` and `reason`), the
-#'   selected `parameter_schema`, `valid`, and canonical `errors`. The projection
+#'   selected `parameter_schema`, `valid`, and canonical `errors`. Image and video
+#'   configurations share `arguments[["x-ui"]]$media_size` for pixel presets,
+#'   exact sizes, provider choices or provider-controlled output. For images,
+#'   `image_size` is a compatibility alias. The projection
 #'   is not a standalone validation schema: cross-field rules and multiple
 #'   patterns remain enforced by the canonical validator. Complex values are
 #'   editable as JSON. Absence of a profile property inherits the base contract.
@@ -223,6 +242,10 @@ gen_block_configuration <- function(block, service, model = NULL, version = NULL
   contract <- .gen_call_contract(block, version)
   .gen_management_flag(resolve, "resolve")
   .gen_management_assert(.gen_object(parameters), "parameters")
+  if (block %in% c("gen_img","gen_video") && !is.null(directory)) {
+    previous <- options(genflow.models_dir=.gen_management_path(directory,"directory"))
+    on.exit(options(previous),add=TRUE)
+  }
   props <- contract$arguments$properties
   args <- parameters; args$service <- service
   if (!is.null(model)) args$model <- .gen_media_profile(service, model, block)
@@ -259,6 +282,8 @@ gen_block_configuration <- function(block, service, model = NULL, version = NULL
     video <- .gen_native_video_profiles[[checked$args$model]]
     if (!is.null(video$canvases)) schema <- .gen_h3_controls(schema, video, checked$args)
   }
+  if (block == "gen_video" && identical(checked$args$service,"vgenv") && .gen_scalar(checked$args$model))
+    schema <- .vgenv_controls(schema, checked$args)
   # The adapter can describe its own fields without resolving or pinning a
   # profile. Never return a partial snapshot as a reusable parameter_schema.
   projection <- if (usable_profile) profile$schema else if (is.null(profile) && block == "gen_img") {
@@ -293,6 +318,11 @@ gen_block_configuration <- function(block, service, model = NULL, version = NULL
       schema$properties[[key]][["x-ui"]]$reason <- schema[["x-ui"]]$help
     }
   }
+  if (block == "gen_img") {
+    schema <- .gen_image_controls(schema,checked$args,directory)
+    schema[["x-ui"]]$media_size <- schema[["x-ui"]]$image_size
+  }
+  if (block == "gen_video") schema <- .gen_video_controls(schema,checked$args,directory)
   list(block = block, contract_version = contract$version, arguments = schema,
     parameter_schema = profile, valid = checked$valid, errors = checked$errors)
 }

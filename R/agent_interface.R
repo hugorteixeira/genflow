@@ -172,6 +172,7 @@
   if (nzchar(service) && nrow(catalog) > 0) {
     rows <- rows[tolower(rows$service) == tolower(service), , drop = FALSE]
   }
+  if (identical(service, "vgenv") && !nrow(rows)) rows <- .vgenv_catalog()
   models <- character()
   if (nrow(rows) > 0 && "model" %in% names(rows)) {
     models <- rows$model
@@ -193,6 +194,7 @@
   if (nzchar(service) && nrow(rows) > 0) {
     rows <- rows[tolower(rows$service) == tolower(service), , drop = FALSE]
   }
+  if (identical(service, "vgenv") && !nrow(rows)) rows <- .vgenv_catalog()
   if (nzchar(model) && nrow(rows) > 0) {
     rows_model <- rows[tolower(rows$model) == tolower(model), , drop = FALSE]
     if (nrow(rows_model) > 0) {

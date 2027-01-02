@@ -28,7 +28,10 @@ configured with \code{\link[=set_provider_openai_compat]{set_provider_openai_com
 \item{fail_on_error}{Logical. If TRUE, provider failures are collected and raised as an error after attempted updates.}
 }
 \value{
-Invisibly returns the model directory path with attributes describing updated and failed providers, including canonical \code{diagnostics} for failures.
+Invisibly returns the model directory path with attributes describing
+updated and failed providers, canonical \code{diagnostics} for failures and
+\code{media_sizes} counts by provider and operation (configured, suggested or
+provider-controlled). No inference requests are made.
 }
 \description{
 High-level convenience function to update model lists from one or several
@@ -37,7 +40,8 @@ providers and write normalized CSV files to a directory.
 \details{
 Each provider runs in an isolated staging directory. Its CSV must contain
 \code{service} or \code{provider}, plus \code{model}, \code{type}, \code{pricing}, and \code{description},
-and is atomically published only after validation. A failed update never
+and is atomically published only after validation. Image and video size
+controls are discovered and audited in that same update. A failed update never
 truncates the previous provider catalog.
 
 The interactive interface preflights provider credentials before calling this

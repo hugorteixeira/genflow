@@ -25,7 +25,8 @@ gen_video_collect(
 \item{timeout}{Download and validation time budget.}
 
 \item{audio}{Optional original audio path. When supplied, its hash must match
-the submission receipt; the final MP4 uses this audio instead of the provider track.}
+the submission receipt; the final MP4 uses this audio instead of the provider track.
+vgenv always retains its own output track, including guide and mute settings.}
 }
 \value{
 Common Genflow result with measured video metadata.

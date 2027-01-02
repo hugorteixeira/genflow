@@ -634,9 +634,9 @@
       config[[field]] <- .genflow_batch_combine(original, instructions, append_modes$instructions, text = TRUE)
     }
     if (is.null(config[[field]])) .gen_stop("required",path=paste0("/agent/",field))
-    config$add <- .genflow_batch_combine(config$add, add, append_modes$add)
+    config$add <- .genflow_batch_combine(config[["add"]], add, append_modes$add)
     if (!is.null(one_item_each) && i <= length(one_item_each)) {
-      config$add <- c(list(one_item_each[[i]]), .genflow_add_items(config$add))
+      config$add <- c(list(one_item_each[[i]]), .genflow_add_items(config[["add"]]))
     }
     overrides <- list(directory = if (type == "image") directory_img else directory,
                       label = label, persist = persist)

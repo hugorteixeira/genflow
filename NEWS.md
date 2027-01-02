@@ -1,3 +1,25 @@
+# genflow 0.0.74
+
+- Catalog updates refresh image and video size controls and audit them before
+  publication. The result includes per-provider `media_sizes` counts.
+- Added shared `media_size` form metadata, exact remote dimensions, typed
+  OpenAPI options, pixel grid validation and previews for native video.
+
+# genflow 0.0.73
+
+- Added model-specific image sizes to `gen_block_configuration()`, including
+  Klein presets and automatic framing from the first reference.
+- Added `gen_image_dimensions()` and optional `gen_img(image_preset = ...)`.
+  The OpenRouter image transport now sends selected resolution tiers.
+  FAL and Replicate schema refreshes retain supported image size choices.
+
+# genflow 0.0.72
+
+- Added MiniMax H3 video through vgenv, including model discovery, offline
+  estimates, project quotes, keyframes, ordered references and audio controls.
+- Added idempotent creation, resumable receipts, pending-job cancellation
+  and protection against duplicate vgenv submissions during batch recovery.
+
 # genflow 0.0.71
 
 - Added local π-H3 1.5 FL2VA and DWD video generation with independent

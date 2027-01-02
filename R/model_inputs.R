@@ -32,9 +32,18 @@
   for (route in matching) {
     if (length(setdiff(inputs, unlist(route$inputs)))) next
     lim <- route$limits
-    if ("last_image" %in% unlist(route$inputs) &&
+    if (("last_image" %in% unlist(route$inputs) || identical(route$transport,"vgenv")) &&
         anyDuplicated(inputs[inputs %in% c("image", "last_image")])) {
       overflow <- .gen_input_decision(FALSE, "model_duplicate_keyframe")
+      next
+    }
+    if (sum(inputs == "add_img") > (lim$max_references %||% Inf)) {
+      overflow <- .gen_input_decision(FALSE, "model_image_count",
+        params=list(count=sum(inputs=="add_img"), limit=lim$max_references))
+      next
+    }
+    if (sum(inputs == "reference_sound") > (lim$max_sounds %||% 1L)) {
+      overflow <- .gen_input_decision(FALSE, "model_reference_sound_count", params=list(limit=lim$max_sounds %||% 1L))
       next
     }
     if (images > (lim$max_images %||% Inf) || videos > (lim$max_videos %||% Inf)) {

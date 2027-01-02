@@ -28,11 +28,10 @@
 }
 .gen_inline_part <- function(uri,type) list(type=type,mime_type=sub("^data:([^;]+);.*","\\1",uri),
   data=sub("^data:[^,]+,","",uri))
-.gen_img_media <- function(service,prompt,model,temp,steps,h,y,directory,label_sanitized,budget,references=list()) {
+.gen_img_media <- function(service,prompt,model,temp,steps,h,y,directory,label_sanitized,budget,references=list(),size_options=list()) {
   if(service=="gemini") {
     input <- c(list(list(type="text",text=prompt)),lapply(references,.gen_inline_part,type="image"))
-    ratios <- c("1:1"=1,"16:9"=16/9,"9:16"=9/16,"4:3"=4/3,"3:4"=3/4,"3:2"=3/2,"2:3"=2/3)
-    ratio <- names(ratios)[which.min(abs(log(ratios/(y/h))))]
+    ratio <- size_options$aspect_ratio %||% .gen_image_nearest_ratio(y,h,names(.gen_image_ratios))
     body <- list(model=model,input=input,response_format=list(type="image",aspect_ratio=ratio))
     part <- .gen_interaction_output(.gen_media_request(service,"POST","/v1beta/interactions",body,budget()),"image")
     data <- part$data; sent <- list(aspect_ratio=ratio)
@@ -40,16 +39,13 @@
     body <- list(model=model,prompt=prompt)
     limits <- Filter(function(r) r$operation=="image.generate" && !is.null(r$transport),gen_model_routes(service,model))[[1]]$limits
     if(!is.null(limits$output_format)) body$output_format <- limits$output_format
-    params <- limits$parameters
-    ratios <- unlist(params$aspect_ratio$values); ratios <- grep("^[0-9]+:[0-9]+$",ratios,value=TRUE)
-    if(length(ratios)) {
-      values <- vapply(strsplit(ratios,":",fixed=TRUE),function(x) as.numeric(x[1])/as.numeric(x[2]),numeric(1))
-      body$aspect_ratio <- ratios[which.min(abs(log(values/(y/h))))]
-    }
+    ratios <- .gen_size_tokens(limits$parameters$aspect_ratio,TRUE)
+    body$aspect_ratio <- size_options$aspect_ratio %||% .gen_image_nearest_ratio(y,h,ratios)
+    if (!is.null(size_options$resolution)) body$resolution <- size_options$resolution
     if(length(references)) body$input_references <- lapply(references,function(uri) list(type="image_url",image_url=list(url=uri)))
     reply <- .gen_media_request(service,"POST","/api/v1/images",body,budget())
     if(length(reply$data)!=1L) .gen_stop("image_output_count",stage="output_validation")
-    data <- reply$data[[1]]$b64_json; sent <- list(aspect_ratio=body$aspect_ratio)
+    data <- reply$data[[1]]$b64_json; sent <- body[intersect(c("aspect_ratio","resolution"),names(body))]
   }
   if(!.gen_scalar(data) || !nzchar(data)) .gen_stop("provider_response_invalid",stage="output_validation",outcome="succeeded")
   source <- .gen_image_source(openssl::base64_decode(data))

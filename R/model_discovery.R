@@ -58,10 +58,22 @@
   # Local references are resolved only for inspection, never fetched or
   # used to authorize a transport with a different wire shape.
   resolve <- function(x) {
+    if (!is.list(x)) return(NULL)
     ref <- x[["$ref"]]
     if (.gen_scalar(ref) && startsWith(ref, "#/components/schemas/"))
       return(schemas[[sub("^#/components/schemas/", "", ref)]] %||% x)
     x
+  }
+  keys <- c("width","height","aspect_ratio","resolution","image_size","size","video_size","megapixels","duration","duration_seconds")
+  properties <- resolve(input)$properties
+  props <- lapply(properties[intersect(keys,names(properties))],.gen_size_field,schemas=schemas)
+  for (i in seq_along(routes)) {
+    if (is.null(routes[[i]]$transport)) next
+    limits <- routes[[i]]$limits %||% list()
+    if (identical(routes[[i]]$operation,"image.generate"))
+      routes[[i]]$limits <- .gen_discover_image_size(limits,props,schemas)
+    if (identical(routes[[i]]$operation,"video.generate"))
+      routes[[i]]$limits <- .gen_discover_video_size(limits,props,schemas)
   }
   routes[[1]]$catalog_tags <- as.list(.gen_schema_tags(resolve(input), resolve(output), example, category))
   routes
@@ -187,7 +199,7 @@
   output <- resolve(out %||% post$responses[["200"]]$content[["application/json"]]$schema)
   if (!length(input$properties) || is.null(output)) stop("Incomplete fal OpenAPI schema.")
   .gen_schema_media("fal",model,input,output,x$metadata$category,
-    paste0(openssl::sha256(charToRaw(as.character(jsonlite::toJSON(spec,auto_unbox=TRUE))))))
+    paste0(openssl::sha256(charToRaw(as.character(jsonlite::toJSON(spec,auto_unbox=TRUE))))), schemas=spec$components$schemas)
 }
 
 #' Inspect and cache a selected provider schema without running inference
@@ -203,6 +215,7 @@ gen_refresh_model_schema <- function(service,model,directory=NULL) {
     if (is.null(schemas$Input) || is.null(schemas$Output)) stop("Missing Replicate version schema.")
     .gen_schema_media(service,model,schemas$Input,schemas$Output,revision=v$id,example=x$default_example$output,schemas=schemas)
   },stop("Detailed OpenAPI lookup is available for fal and Replicate."))
+  .gen_audit_media_routes(service,model,routes)
   path <- .gen_route_file(service,model,directory)
   dir.create(dirname(path),recursive=TRUE,showWarnings=FALSE)
   tmp <- tempfile(tmpdir=dirname(path)); on.exit(unlink(tmp),add=TRUE)

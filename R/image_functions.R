@@ -22,6 +22,12 @@
 #'   for a repeatable seed and `add_img` for up to ten ordered references.
 #' @param h Integer output height in pixels.
 #' @param y Integer output width in pixels (named `y` here to match internal calls).
+#' @param image_preset Optional list of `aspect_ratio` and/or `resolution`
+#'   from `gen_block_configuration("gen_img", service, model)$arguments[["x-ui"]]$image_size`.
+#'   A pixel preset resolves to `y` and `h`. On local Klein, `"auto"` follows
+#'   the first reference at the selected tier. Where the model publishes a pixel
+#'   grid, use `list(width = 1024L, height = 768L)` to explicitly select pixels.
+#'   Named provider choices are validated and sent in the advertised type.
 #' @param model_version Optional Replicate model version. It can also be
 #'   supplied as part of `model` using `"owner/name:version"`.
 #' @param replicate_input Optional named list of Replicate input overrides.
@@ -80,6 +86,7 @@ gen_img.default <- function(
   add_img = .gen_default("gen_img", "add_img", 3L),
   model_options = .gen_default("gen_img", "model_options", 3L),
   parameter_schema = .gen_default("gen_img", "parameter_schema", 3L),
+  image_preset = .gen_default("gen_img", "image_preset", 3L),
   ...
 ) {
   withCallingHandlers({
@@ -88,6 +95,13 @@ gen_img.default <- function(
     .gen_image_tools()
     budget <- .gen_image_budget(max_poll_seconds, per_call = if (service == "local-native") Inf else 300)
     references <- .gen_image_references(add_img,service,model,budget)
+    if (service == "local-native" && !is.null(image_preset)) {
+      dims <- gen_image_dimensions(service,model,image_preset,attr(references,"first_image"),parameter_schema)
+      y <- dims$y
+      h <- dims$h
+      image_preset <- NULL
+    }
+    attr(references,"first_image") <- NULL
     directory <- .genflow_media_directory(directory,"imgs",persist)
     final_prompt <- .genflow_prepare_prompt(prompt,add)
     label_processed <- substr(label %||% paste(head(strsplit(final_prompt,"[[:space:]]+")[[1]],5),collapse="_"),1,36)
@@ -95,6 +109,7 @@ gen_img.default <- function(
       directory=directory,label_sanitized=.sanitize_filename(label_processed),budget=budget)
     if (length(references) || service %in% c("openai","fal","openrouter","gemini","qwencloud")) common$references <- references
     if (service %in% c("fal","replicate")) common <- c(common,list(poll_interval=poll_interval,max_poll_seconds=max_poll_seconds))
+    if (!is.null(image_preset)) common$size_options <- .gen_image_wire_size(service,model,image_preset)
     if (service == "replicate") common <- c(common,list(model_version=model_version,replicate_input=replicate_input))
     if (service %in% c("openai", "local-native") && length(model_options)) common$model_options <- model_options
     adapter <- if (service == "local-native") .gen_img_native else if (service %in% c("gemini","openrouter")) {
@@ -152,8 +167,8 @@ gen_img.default <- function(
 
   # URL and Body
   url <- sprintf("https://router.huggingface.co/hf-inference/models/%s", model_path)
-  hx <- max(8L, round(h / 8) * 8)
-  wx <- max(8L, round(y / 8) * 8)
+  hx <- .gen_image_snap(h)
+  wx <- .gen_image_snap(y)
 
   body <- list(
     inputs = prompt,
@@ -226,7 +241,7 @@ gen_img.genflow_agent <- function(prompt, ...) {
                          sleep = Sys.sleep,
                          clock = Sys.time,
                          references = list(),
-                         budget = .gen_image_budget(max_poll_seconds,clock)) {
+                         budget = .gen_image_budget(max_poll_seconds,clock), size_options = list()) {
   service_name <- "fal"
   fal_token <- Sys.getenv("FAL_API_KEY")
   if (!nzchar(fal_token)) .gen_stop("missing_credential", params=list(credential="FAL_API_KEY"),stage="preflight")
@@ -249,6 +264,12 @@ gen_img.genflow_agent <- function(prompt, ...) {
   body <- .gen_img_fal_input(model_path, prompt, temp, steps, h, y)
   limits <- if(length(routes)) routes[[1L]]$limits
   if(length(limits$properties)) body <- body[intersect(names(body),unlist(limits$properties))]
+  if (isTRUE(limits$untyped_image_size) || length(limits$parameters$image_size$values) || length(limits$pixel_grid)) body$image_size <- NULL
+  if (length(limits$parameters$aspect_ratio$values)) body$aspect_ratio <- NULL
+  if (length(size_options)) {
+    body[c("image_size","aspect_ratio")] <- NULL
+    body[names(size_options)] <- size_options
+  }
   if (length(references)) {
     field <- limits$reference_field %||% "image_urls"
     body[[field]] <- if(identical(limits$multiple,FALSE)) references[[1L]] else references
@@ -312,7 +333,7 @@ gen_img.genflow_agent <- function(prompt, ...) {
   }
   if (!is.null(status_content$error)) .gen_stop("provider_task_failed",stage="poll",outcome="failed")
 
-  receipt <- .gen_image_receipt(list(),service_name,model,h,y,body$image_size)
+  receipt <- .gen_image_receipt(list(),service_name,model,h,y,if(length(size_options)) size_options else body$image_size)
   receipt$result_url <- response_url
   .gen_image_publish(receipt,directory,label_sanitized,budget,
     download=function(url,timeout) {
@@ -344,8 +365,8 @@ gen_img.genflow_agent <- function(prompt, ...) {
 #' @keywords internal
 #' @noRd
 .gen_img_fal_input <- function(model, prompt, temp, steps, h, y) {
-  height <- max(8L, as.integer(round(as.numeric(h)[1] / 8) * 8))
-  width <- max(8L, as.integer(round(as.numeric(y)[1] / 8) * 8))
+  height <- as.integer(.gen_image_snap(as.numeric(h)[1]))
+  width <- as.integer(.gen_image_snap(as.numeric(y)[1]))
   step_count <- suppressWarnings(as.numeric(steps)[1])
   if (is.na(step_count) || !is.finite(step_count)) step_count <- 18
 
@@ -494,36 +515,13 @@ gen_img.genflow_agent <- function(prompt, ...) {
     if (!.gen_openai_image_size_ok(width,height)) .gen_stop("image_openai_dimensions",stage="preflight")
     return(sprintf("%dx%d",width,height))
   }
-  model_id <- tolower(trimws(as.character(model)[1]))
-  candidates <- if (grepl("^(gpt-image-|chatgpt-image-)", model_id)) {
-    data.frame(
-      size = c("1024x1024", "1024x1536", "1536x1024"),
-      width = c(1024, 1024, 1536),
-      height = c(1024, 1536, 1024)
-    )
-  } else if (grepl("^dall-e-3($|-)", model_id)) {
-    data.frame(
-      size = c("1024x1024", "1792x1024", "1024x1792"),
-      width = c(1024, 1792, 1024),
-      height = c(1024, 1024, 1792)
-    )
-  } else if (grepl("^dall-e-2($|-)", model_id)) {
-    data.frame(
-      size = c("256x256", "512x512", "1024x1024"),
-      width = c(256, 512, 1024),
-      height = c(256, 512, 1024)
-    )
-  } else {
-    stop(
-      "Unsupported OpenAI image model: ", model,
-      ". Use a GPT Image, DALL-E 3, or DALL-E 2 model id.",
-      call. = FALSE
-    )
-  }
-
-  distance <- (candidates$width - as.numeric(width))^2 +
-    (candidates$height - as.numeric(height))^2
-  candidates$size[[which.min(distance)]]
+  candidates <- .gen_openai_fixed_sizes(model)
+  if (is.null(candidates)) stop("Unsupported OpenAI image model: ", model,
+    ". Use a GPT Image, DALL-E 3, or DALL-E 2 model id.", call. = FALSE)
+  distance <- vapply(candidates, function(p) (p$width-as.numeric(width))^2 +
+    (p$height-as.numeric(height))^2, numeric(1))
+  size <- candidates[[which.min(distance)]]
+  sprintf("%dx%d",size$width,size$height)
 }
 
 #' Execute one OpenAI image HTTP request
@@ -575,7 +573,7 @@ gen_img.genflow_agent <- function(prompt, ...) {
                                request = .gen_img_replicate_request,
                                sleep = Sys.sleep,
                                clock = Sys.time,
-                               budget = .gen_image_budget(max_poll_seconds,clock)) {
+                               budget = .gen_image_budget(max_poll_seconds,clock), size_options = list()) {
   service_name <- "replicate"
   replicate_token <- Sys.getenv("REPLICATE_API_TOKEN")
   if (!nzchar(replicate_token)) .gen_stop("missing_credential", params=list(credential="REPLICATE_API_TOKEN"),stage="preflight")
@@ -604,6 +602,7 @@ gen_img.genflow_agent <- function(prompt, ...) {
     y = y,
     overrides = replicate_input
   )
+  if (length(size_options)) input_params[names(size_options)] <- size_options
   if(length(references)) input_params[[route$limits$reference_field]] <- if(isTRUE(route$limits$multiple)) references else references[[1L]]
   url <- "https://api.replicate.com/v1/predictions"
   body_list <- list(
@@ -663,7 +662,8 @@ gen_img.genflow_agent <- function(prompt, ...) {
 
   result <- poll_content$output %||% list()
   if (is.list(result) && !is.null(names(result))) result <- list(result)
-  .gen_image_publish(.gen_image_receipt(lapply(result,.gen_image_source),service_name,model,h,y),
+  .gen_image_publish(.gen_image_receipt(lapply(result,.gen_image_source),service_name,model,h,y,
+    input_params[intersect(names(input_params),c("aspect_ratio","resolution","size","image_size","megapixels","width","height"))]),
     directory,label_sanitized,budget,function(url,timeout) {
       response <- request("DOWNLOAD",url,token=NULL,body=NULL,timeout_secs=timeout)
       .gen_provider_check(response,expected=200L,stage="download")
@@ -767,22 +767,13 @@ gen_img.genflow_agent <- function(prompt, ...) {
 #' @keywords internal
 #' @noRd
 .gen_img_replicate_aspect_ratio <- function(width, height) {
-  labels <- c(
-    "1:1", "16:9", "21:9", "3:2", "2:3", "4:5",
-    "5:4", "3:4", "4:3", "9:16", "9:21"
-  )
-  ratios <- c(
-    1, 16 / 9, 21 / 9, 3 / 2, 2 / 3, 4 / 5,
-    5 / 4, 3 / 4, 4 / 3, 9 / 16, 9 / 21
-  )
   width <- suppressWarnings(as.numeric(width)[1])
   height <- suppressWarnings(as.numeric(height)[1])
   if (is.na(width) || !is.finite(width) || width <= 0 ||
       is.na(height) || !is.finite(height) || height <= 0) {
     stop("Replicate image dimensions must be positive numbers.", call. = FALSE)
   }
-  requested <- width / height
-  labels[[which.min(abs(log(ratios) - log(requested)))]]
+  .gen_image_nearest_ratio(width,height,names(.gen_replicate_ratios))
 }
 
 #' Normalize a Replicate prediction status
