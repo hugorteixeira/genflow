@@ -8,7 +8,8 @@ test_that("native video models expose their own inputs and sampling controls", {
   h3 <- "minimax-h3-ref2va-pruned-q4_k_m"
   flash <- "hyperflow-h3-flash-ref2va-q4_k_m"
   flex <- "pika-h3-flex-ref2va-q4_k_m"
-  expect_setequal(choices$model[choices$compatible], c(id, fast, hv, h3, flash, flex))
+  expect_setequal(choices$model[choices$compatible], c(id, fast, hv, h3, flash, flex,
+    "pi-h3-1.5-fl2va-q4_k_m", "pi-h3-1.5-dwd-fl2va-q4_k_m"))
   expect_true(all(choices$type == "Video"))
   expect_true(gen_capabilities("local-native")$modalities[["video"]])
   expect_identical(gen_capabilities("local-native", id)$model_record$tags, "video.generate")
@@ -233,6 +234,15 @@ test_that("local video uses a single native process per task and preserves valid
   expect_identical(gen_video(prompt, model = flex, image = input, service = "local-native")$error$code, "video_native_setup")
   expect_false(flex %in% genflow:::.gen_native_video_catalog(installed_only = TRUE)$model)
   writeLines("fixture", file.path(dir, profiles[[flex]]$lora))
+  pi <- "pi-h3-1.5-fl2va-q4_k_m"
+  dwd <- "pi-h3-1.5-dwd-fl2va-q4_k_m"
+  fixtures(pi)
+  for (mode in c(FALSE, TRUE)) for (name in genflow:::.gen_pih3_adapter(c(2L,4L), mode))
+    writeLines("fixture", file.path(dir, name))
+  withr::local_envvar(c(GENFLOW_SDCPP_DWD_BIN = file.path(dir,"missing")))
+  expect_true(pi %in% gen_native_media()$models$model)
+  expect_false(dwd %in% gen_native_media()$models$model)
+  withr::local_envvar(c(GENFLOW_SDCPP_DWD_BIN = bin))
   genflow:::.update_models_local_native(dir, FALSE, genflow:::.genflow_crispasr_empty_inventory)
   expect_setequal(gen_models("local-native", dir)$model, names(profiles))
   conditioned <- gen_video(prompt, service = "local-native", model = hv, image = input, persist = FALSE)

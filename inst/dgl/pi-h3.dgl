@@ -1,0 +1,47 @@
+# pi-H3 1.5 FL2VA. The caller supplies a typed var block and normalized PNGs.
+fn pixels(path) {
+    return image::to_f32(image::load(path), channels = 3)
+}
+
+fn position(path, index) {
+    return index
+}
+
+fn keyframe(image, vae, rng, seed) {
+    encoded = vae_encode(vae, tensor::unsqueeze(image, axis = 2), rng = rng)
+    key = vae_to_dit_latents(vae, encoded)
+    jitter = tensor::randn_like(key, rng = make_rng("cuda", seed = seed))
+    return tensor::lerp(key, jitter, 0.001)
+}
+
+fn main() {
+    base = load_dit(model_path, family = "minimax_h3", params_backend = "cpu", weights_override = adapter_path)
+    model = apply_lora(base, load_lora(adapter_path), weight = 1.0)
+    encoder = load_text_encoder(text_path, family = "minimax_h3", params_backend = "cpu", connectors_path = connector, vision_path = vision)
+    vae = load_vae(vae_path, family = "minimax_h3", params_backend = "cpu")
+    audio = load_audio_vae(audio_vae_path, family = "minimax_h3", params_backend = "cpu")
+    rng = make_rng("cpu", seed = seed)
+    images = map(list::concat(first_paths, last_paths), process = pixels)
+    keys = map(images, process = keyframe, vae = vae, rng = rng, seed = seed)
+    indices = list::concat(map(first_paths, process = position, index = 0), map(last_paths, process = position, index = frames - 1))
+    text = encode_prompt(encoder, prompt, width = width, height = height, media = images)
+    shape = latent_shape(vae, width = width, height = height, frames = frames)
+    audio_shape = audio_latent_shape(audio, frames = frames, fps = fps)
+    prediction = predictor(model, text, ref_latents = keys, keyframe_indices = indices, audio_length = audio_shape[0], video_sigma_shift = 12, audio_sigma_shift = 3)
+
+    # The joint H3 sampler requires audio noise even for silent output.
+    # Both schedules start at 1 so the initial video/audio sigma ratio is 1.
+    plane = shape[0] * shape[1] * shape[2]
+    count = math::product(audio_shape)
+    channels = math::ceil_div(count, plane)
+    noise = tensor::randn_like(tensor::zeros(shape), rng = rng)
+    sound = tensor::randn_like(tensor::zeros([count]), rng = rng)
+    tail = tensor::reshape(tensor::pad(sound, [0, plane * channels - count]), [shape[0], shape[1], shape[2], channels, 1])
+    initial = tensor::concat([noise, tail], axis = 3)
+    raw = tensor::vector(schedule, dtype = "f32")
+    sigmas = tensor::div(tensor::mul(raw, 12), tensor::affine(raw, scale = 11, offset = 1))
+    result = sample(initial, sigmas, predict = prediction, method = "euler", rng = rng)
+    # OUTPUT_STAGE
+    saved = video::save("video.avi", {frames = output, fps_num = fps, fps_den = 1})
+    return {output_path = saved}
+}

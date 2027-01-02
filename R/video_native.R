@@ -66,13 +66,28 @@
   flex$sampling <- c("--sampling-method", "lcm", "--cfg-scale", "1", "--rng", "cpu", "--mmap",
                      "--lora-apply-mode", "forward", "--sigmas", "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0")
   profiles[["pika-h3-flex-ref2va-q4_k_m"]] <- flex
+  pi <- h3
+  pi$references <- NULL
+  pi$weights[["--diffusion-model"]] <- "minimax_h3_fl2va_pruned-Q4_K_M.gguf"
+  pi$steps <- 2L
+  pi$step_choices <- c(2L, 4L)
+  pi$durations <- 2:15
+  small[["16:9"]] <- c(864L, 480L)
+  small[["9:16"]] <- c(480L, 864L)
+  pi$canvases <- list("480p" = small, "768p" = full)
+  pi$dwd <- FALSE
+  pi$name <- "π-H3 1.5 FL2VA"
+  profiles[["pi-h3-1.5-fl2va-q4_k_m"]] <- pi
+  pi$dwd <- TRUE
+  pi$name <- "π-H3 1.5 DWD FL2VA"
+  profiles[["pi-h3-1.5-dwd-fl2va-q4_k_m"]] <- pi
   lapply(profiles, function(p) {
     if (!is.null(p$canvases)) {
       p$resolutions <- names(p$canvases)
       p$aspect_ratios <- names(p$canvases[[1L]])
       # Accept previously saved low-resolution previews without promoting
       # them to the list of recommended model outputs.
-      p$previews <- setdiff(c("360p", "480p"), p$resolutions)
+      if (is.null(p$dwd)) p$previews <- setdiff(c("360p", "480p"), p$resolutions)
     }
     p
   })
@@ -115,6 +130,16 @@
   schema[["x-ui"]]$help <- paste(
     "O padrão do H3 em 16:9 é 1344 × 768. As proporções são aproximadas na grade de 32 pixels.",
     "Confira a memória disponível e o tempo máximo antes de executar.")
+  if (!is.null(profile$dwd)) {
+    schema$properties$image$title <- "Quadro inicial"
+    schema$properties$steps$description <- "Cada opção usa um adaptador próprio do π-H3 1.5."
+    schema$properties$duration_seconds$description <- paste(
+      "De 2 a 15 segundos a 24 fps. Ao usar um quadro final, o MP4 preserva os dois extremos do clipe.")
+    schema[["x-ui"]]$help <- paste(
+      "O π-H3 aceita texto sozinho, quadro inicial, quadro final ou ambos.",
+      "Descreva a cena, o movimento e o que deve ficar parado. O vídeo é silencioso.",
+      if (profile$dwd) "O DWD é experimental. Produz os pixels no último passo e pode alterar cores e contornos." else "O VAE decodifica o vídeo.")
+  }
   schema
 }
 
@@ -139,7 +164,10 @@
   if (is.null(profile)) return(list(problem = "Modelo de vídeo desconhecido."))
   dir <- path.expand(.genflow_first_env("GENFLOW_SDCPP_MODELS_DIR", file.path(.gen_sdcpp_root(), "models")))
   files <- file.path(dir, profile$weights)
-  c(list(profile = profile), .gen_sdcpp_runtime(files, if (!is.null(profile$lora)) file.path(dir, profile$lora)))
+  extra <- profile$lora
+  if (!is.null(profile$dwd)) extra <- .gen_pih3_adapter(profile$step_choices, profile$dwd)
+  runtime <- .gen_sdcpp_runtime(files, if (length(extra)) file.path(dir, extra), dwd = isTRUE(profile$dwd))
+  c(list(profile = profile), runtime)
 }
 
 .gen_native_video_catalog <- function(installed_only = FALSE) {
@@ -149,7 +177,8 @@
     profile <- runtime$profile
     steps <- paste(profile$step_choices %||% profile$steps, collapse = "/")
     info <- runtime$problem %||% paste(
-      if (!is.null(profile$references)) sprintf("1 a %d imagens de referência", profile$references)
+      if (!is.null(profile$dwd)) "texto, quadro inicial e/ou final"
+      else if (!is.null(profile$references)) sprintf("1 a %d imagens de referência", profile$references)
       else if (isTRUE(profile$first_frame)) "imagem inicial obrigatória" else "texto ou imagem inicial",
       paste(profile$fps, "fps"), paste(steps, "passos"),
       sprintf("%d–%d s", min(profile$durations), max(profile$durations)),
@@ -210,33 +239,51 @@
     for (path in extra) .gen_video_probe(path, "image", min(30, budget()))
     pictures <- normalizePath(c(a$image, extra), mustWork = TRUE)
     inputs <- as.vector(rbind("--ref-image", pictures))
-  } else if (!is.null(image)) {
+  } else if (!is.null(image) || !is.null(a$last_image)) {
     first <- file.path(work, "first.png")
     filter <- sprintf(paste0("scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos,",
       "pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=0xc8c4bc,setsar=1,format=rgb24"),
       size[1L], size[2L], size[1L], size[2L])
-    .gen_video_ffmpeg(c("-i", normalizePath(a$image), "-map", "0:v:0", "-vf", filter,
-      "-frames:v", "1", "-threads", "1", "-update", "1", first), budget)
-    inputs <- c("-i", first)
+    prepare <- function(path, out) .gen_video_ffmpeg(c("-i", normalizePath(path), "-map", "0:v:0",
+      "-vf", filter, "-frames:v", "1", "-threads", "1", "-update", "1", out), budget)
+    if (!is.null(image)) {
+      prepare(a$image, first)
+      inputs <- c("-i", first)
+    }
+    if (!is.null(a$last_image)) {
+      .gen_video_probe(a$last_image, "image", min(30, budget()))
+      prepare(a$last_image, file.path(work, "last.png"))
+    }
   }
 
   fps <- profile$fps
   frames <- 1L + fps * (a$duration_seconds %||% profile$default_duration %||% profile$durations[[1L]])
   # H3 decodes 5 + 17 * k frames. Round up, then trim without changing fps.
-  render_frames <- if (references) 5L + 17L * ceiling((frames - 5L) / 17L) else frames
+  render_frames <- if (!is.null(profile$canvases)) 5L + 17L * ceiling((frames - 5L) / 17L) else frames
   # Temporal tiling introduced horizontal bands every 12 frames on Hunyuan.
   tile <- if (isTRUE(profile$continuous) && render_frames > 73L) "192x192" else "256x256"
   seed <- a$seed %||% 42L
   steps <- a$steps %||% profile$steps
   avi <- file.path(work, "video.avi")
   prompt <- .genflow_prepare_prompt(a$prompt, a$add)
-  if (!is.null(profile$lora)) {
+  if (!is.null(profile$lora) || !is.null(profile$dwd)) {
     # Only this profile's fixed adapter may be selected by the native engine.
     if (grepl("<[[:space:]]*lora[[:space:]]*:", prompt, ignore.case = TRUE))
       setup_error("O perfil de vídeo já define o adaptador LoRA.")
-    prompt <- paste0("<lora:", profile$lora, ":1.0>", prompt)
+    if (!is.null(profile$lora)) prompt <- paste0("<lora:", profile$lora, ":1.0>", prompt)
   }
-  args <- c("-M", "vid_gen", "--backend", runtime$backend,
+  engine_env <- NULL
+  if (isTRUE(profile$dwd) && startsWith(runtime$backend, "vulkan")) {
+    # DWD adds ~1.5 GiB of projections. Smaller submissions and additional
+    # CPU offload reduce the risk of a stalled compute queue on RDNA 4.
+    runtime$vram <- .genflow_first_env("GENFLOW_SDCPP_MAX_VRAM", "7")
+    if (!nzchar(Sys.getenv("GGML_VK_MAX_NODES_PER_SUBMIT"))) {
+      engine_env <- c("current", GGML_VK_MAX_NODES_PER_SUBMIT = "4")
+    }
+  }
+  args <- if (!is.null(profile$dwd)) {
+    .gen_pih3_args(work, runtime, files, prompt, seed, size, render_frames, steps)
+  } else c("-M", "vid_gen", "--backend", runtime$backend,
     as.vector(rbind(names(profile$weights), files)),
     if (!is.null(profile$lora)) c("--lora-model-dir", normalizePath(dirname(runtime$files[[1L]]))),
     inputs, "-p", prompt,
@@ -248,8 +295,13 @@
     "--video-frames", as.character(render_frames), "--fps", as.character(fps),
     "--offload-to-cpu", "--max-vram", runtime$vram, if (!isTRUE(profile$continuous)) "--temporal-tiling",
     "--vae-tiling", "--vae-tile-size", tile, "-o", avi)
-  run <- processx::run(bin, args, wd = work, timeout = budget(), cleanup_tree = TRUE, error_on_status = FALSE)
+  run <- processx::run(bin, args, wd = work, env = engine_env, timeout = budget(),
+    cleanup_tree = TRUE, error_on_status = FALSE)
   if (isTRUE(run$timeout)) timeout()
+  if (run$status != 0L && any(grepl("ErrorDeviceLost|DeviceLostError|device lost on Vulkan",
+      c(run$stdout, run$stderr), ignore.case = TRUE))) {
+    .gen_stop("video_native_device_lost", stage = "inference", outcome = "failed")
+  }
   if (run$status != 0L) .gen_stop("video_native_failed", stage = "inference", outcome = "failed",
     params = list(status = run$status))
   if (!isTRUE(file.size(avi) > 0)) invalid()
@@ -258,6 +310,9 @@
   retained <- FALSE
   on.exit(if (!retained) unlink(mp4), add = TRUE)
   .gen_video_ffmpeg(c("-xerror", "-i", avi, "-map", "0:v:0", "-an", "-map_metadata", "-1",
+    # A tail trim would discard the requested final keyframe.
+    if (!is.null(a$last_image) && render_frames > frames) c("-vf",
+      sprintf("select='eq(n,round(selected_n*%d/%d))',setpts=N/(%d*TB)", render_frames-1L, frames-1L, fps)),
     if (render_frames > frames) c("-frames:v", as.character(frames)),
     "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4), budget)
   meta <- .gen_video_probe(mp4, "video", budget(), local_output = TRUE)
@@ -266,7 +321,7 @@
   if (decoded$status != 0L || nzchar(decoded$stderr) || trimws(decoded$stdout) != as.character(frames) ||
       meta$width != size[1L] || meta$height != size[2L] || abs(meta$duration_seconds - frames / fps) > 0.01) invalid()
   meta <- c(meta, list(frames = frames, fps = fps, seed = seed, steps = steps, backend = runtime$backend))
-  if (references) meta <- c(meta, list(render_width = size[1L], render_height = size[2L],
+  if (!is.null(profile$canvases)) meta <- c(meta, list(render_width = size[1L], render_height = size[2L],
                                        render_frames = as.integer(render_frames)))
   result <- .gen_video_publish(mp4, meta, a$directory, a$label, a$persist, a$service, a$model)
   retained <- identical(result$response_value, mp4)

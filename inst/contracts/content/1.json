@@ -292,6 +292,7 @@
       "roles": [
         "context_text",
         "video_image",
+        "video_last_image",
         "reference_image",
         "video_audio",
         "source_video",
@@ -343,6 +344,12 @@
     "video_image": {
       "label": "Imagem da cena",
       "argument": "image",
+      "type": "asset:image",
+      "max": 1
+    },
+    "video_last_image": {
+      "label": "Quadro final",
+      "argument": "last_image",
       "type": "asset:image",
       "max": 1
     },

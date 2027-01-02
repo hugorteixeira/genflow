@@ -88,7 +88,7 @@
     routes <- Filter(function(r) identical(r$operation,"video.generate") && !is.null(r$transport), gen_model_routes(service,args$model))
     if (length(routes)) {
       supported_inputs <- unique(unlist(lapply(routes,`[[`,"inputs"),use.names=FALSE))
-      for (key in c("image","add_img","audio","source_video","reference_clip","reference_sound"))
+      for (key in c("image","last_image","add_img","audio","source_video","reference_clip","reference_sound"))
         if (!key %in% supported_inputs) fixed(key,list(NULL),"unsupported_model_inputs")
       collect <- function(keys) unique(unlist(lapply(routes,function(r) unlist(r$limits[keys],use.names=FALSE)),use.names=FALSE))
       res <- tolower(as.character(collect(c("resolutions","supported_resolutions"))))

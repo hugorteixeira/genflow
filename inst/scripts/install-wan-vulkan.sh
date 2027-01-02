@@ -13,8 +13,8 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 if (( $# == 0 )); then set -- wan; fi
 for profile in "$@"; do
   case "$profile" in
-    wan|fastwan|hunyuan|h3|pika|hyperflow) ;;
-    *) fail "Expected one or more of wan, fastwan, hunyuan, h3, pika, hyperflow." ;;
+    wan|fastwan|hunyuan|h3|pika|hyperflow|pih3|pih3-dwd) ;;
+    *) fail "Expected one or more of wan, fastwan, hunyuan, h3, pika, hyperflow, pih3, pih3-dwd." ;;
   esac
 done
 selected() { [[ " $profiles " == *" $1 "* ]]; }
@@ -50,7 +50,7 @@ printf '%s\n' "$devices"
 grep -Eiq '^vulkan[0-9]+[[:space:]]' <<< "$devices" || fail "No Vulkan device reported by sd-cli."
 
 fetch_weight() {
-  local url="https://huggingface.co/$1" hash="$2" file="$root/models/${1##*/}"
+  local url="https://huggingface.co/$1" hash="$2" file="$root/models/${3:-${1##*/}}"
   [[ ! -L "$file" && ! -L "$file.part" ]] || fail "Refusing to write through a symlink."
   if [[ -f "$file" ]]; then
     printf '%s  %s\n' "$hash" "$file" | sha256sum -c -
@@ -100,7 +100,24 @@ if selected hyperflow; then
   fetch_weight VideoRebirthAI/hyperflow-h3-flash/resolve/6834923e1a9ca4d15a2349a622b6677bea1404cb/ref2va_gguf/minimax_h3_ref2va_hyperflow_flash_14b-Q4_K_M.gguf \
     a6b3018230cfcc35c552d7c2b2c5533fe37067f03f413ce7f9ddf7fcdea6ec2d
 fi
-if selected h3 || selected pika || selected hyperflow; then
+if selected pih3 || selected pih3-dwd; then
+  fetch_weight leejet/MiniMax-H3-GGUF/resolve/eee1dd2f05b755b28bd1b785925cbfeebfcba9d9/minimax_h3_fl2va_pruned-Q4_K_M.gguf \
+    dd948e08ad0ba3c71bd42f368e283dd82e790f5122a63b276e22a3e0283d0c10
+  pi_repo=Lakonik/pi-H3/resolve/dc5e89e06d898f014f705e6b1108fa5b25f3b396
+  if selected pih3; then
+    fetch_weight "$pi_repo/pi_h3_1_5_2step_adapter/diffusion_pytorch_model.safetensors" \
+      03b9dafc491dbd64502dc958c3bda01c4dad87a6c3aa9504ee019d0695be2f9e pi_h3_1_5_2step_adapter.safetensors
+    fetch_weight "$pi_repo/pi_h3_1_5_4step_adapter/diffusion_pytorch_model.safetensors" \
+      5cef4a7638cca4d8f0d2c26cc33ae02c3180ff7645d30d4bbb80b077ec4e0e65 pi_h3_1_5_4step_adapter.safetensors
+  fi
+  if selected pih3-dwd; then
+    fetch_weight "$pi_repo/pi_h3_1_5_2step_dwd_adapter/diffusion_pytorch_model.safetensors" \
+      5c01ab04dd17721394bd621d6b73ba247e16760800bc7b50ec8f046af5d9d9ad pi_h3_1_5_2step_dwd_adapter.safetensors
+    fetch_weight "$pi_repo/pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors" \
+      92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b pi_h3_1_5_4step_dwd_adapter.safetensors
+  fi
+fi
+if selected h3 || selected pika || selected hyperflow || selected pih3 || selected pih3-dwd; then
   fetch_weight unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/00c00da0690c4b14b5539b02c4ea5d7c9102b35e/Qwen3-VL-4B-Instruct-Q4_K_M.gguf \
     d4dcd426bfba75752a312b266b80fec8136fbaca13c62d93b7ac41fa67f0492b
   fetch_weight unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/00c00da0690c4b14b5539b02c4ea5d7c9102b35e/mmproj-F16.gguf \
@@ -111,5 +128,8 @@ if selected h3 || selected pika || selected hyperflow; then
     7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522
   fetch_weight Comfy-Org/MiniMax-H3/resolve/7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e/vae/minimax_h3_audio_vae_fp32.safetensors \
     8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48
+fi
+if selected pih3-dwd; then
+  bash "$(dirname "$0")/build-pih3-dwd.sh" "$src" "$root"
 fi
 printf 'Verified video profiles (%s) in %s\n' "$profiles" "$root"

@@ -1,0 +1,3 @@
+    # The DWD variant returns packed final video features from sample().
+    refiner = load_vae(adapter_path, family = "minimax_h3", params_backend = "cpu")
+    output = vae_decode(refiner, result)

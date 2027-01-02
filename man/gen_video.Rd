@@ -30,6 +30,7 @@ gen_video(prompt, ...)
   steps = NULL,
   seed = NULL,
   negative_prompt = NULL,
+  last_image = NULL,
   ...
 )
 
@@ -81,6 +82,8 @@ FastWan requires 3 and Pika H3 Flex requires 6. HyperFlow H3 Flash accepts 3 (ex
 \item{seed}{Local seed (default 42).}
 
 \item{negative_prompt}{Optional description of artifacts to avoid with Wan Q8_0 only.}
+
+\item{last_image}{Optional final frame for pi-H3 1.5 FL2VA. Can be supplied without an initial image.}
 }
 \value{
 A common Genflow result. Remote jobs include a video_receipt for recovery.
@@ -90,10 +93,12 @@ Generate video from text and optional media
 }
 \details{
 Local generation is synchronous. MiniMax H3 requests 4 to 15 seconds,
-Pika and HyperFlow 5 to 15 (default 5). Other local models accept 2 to 5 (default 2).
+Pika and HyperFlow 5 to 15 (default 5). Both pi-H3 1.5 variants use
+2 (default) or 4 steps, 480p (default) or 768p and 2 to 15 seconds (default 5).
+Other local models accept 2 to 5 (default 2).
 Wan and FastWan accept an optional first frame at 360p (default) or 480p.
 HunyuanVideo I2V requires an image and uses 480p. H3 Ref2VA uses one scene
-and up to eight extra images as ordered references. All three H3 profiles
+and up to eight extra images as ordered references. All three Ref2VA profiles
 default to 768p (1344 x 768 at 16:9). Pika also offers 480p (832 x 480
 at 16:9). H3 preserves the native pixel dimensions. The silent MP4 includes
 the first frame plus 16 frames per second for FastWan or 24 for the other

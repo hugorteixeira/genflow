@@ -117,6 +117,20 @@
         },
         "default": null
       },
+      "last_image": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "pattern": "\\S",
+        "title": "Quadro final",
+        "x-content-kind": "image",
+        "x-owner": "runtime",
+        "x-ui": {
+          "hidden": true
+        },
+        "default": null
+      },
       "audio": {
         "type": [
           "string",
@@ -241,7 +255,7 @@
         "maximum": 100,
         "default": null,
         "title": "Passos de geração",
-        "description": "Wan e MiniMax H3 usam 20 passos por padrão e HunyuanVideo usa 50. HyperFlow H3 Flash aceita 3 (experimental), 4, 6 (padrão) ou 8. Pika H3 Flex usa 6 passos fixos e FastWan usa 3.",
+        "description": "Wan e MiniMax H3 usam 20 passos por padrão e HunyuanVideo usa 50. HyperFlow H3 Flash aceita 3 (experimental), 4, 6 (padrão) ou 8. Pika H3 Flex usa 6 passos fixos e FastWan usa 3. O π-H3 usa 2 (padrão) ou 4.",
         "x-ui": {"service": ["local-native"]}
       },
       "seed": {
@@ -286,6 +300,7 @@
   "inputs": {
     "prompt": "asset:text|asset:json",
     "image": "asset:image",
+    "last_image": "asset:image",
     "add_img": "asset:image|list:image",
     "audio": "asset:audio",
     "source_video": "asset:video",
@@ -300,6 +315,7 @@
     "inputs": {
       "text": "text|json",
       "image": "image",
+      "last_image": "image",
       "add_img": "asset:image|list:image",
       "audio": "audio",
       "source_video": "video",
@@ -311,6 +327,7 @@
     "available": true,
     "bindings": {
       "image": "image",
+      "last_image": "last_image",
       "add_img": "add_img",
       "audio": "audio",
       "source_video": "source_video",
@@ -352,6 +369,16 @@
         "service": "local-native",
         "model": "pika-h3-flex-ref2va-q4_k_m",
         "label": "Pika H3 Flex Ref2VA · Q4_K_M · 6 passos"
+      },
+      {
+        "service": "local-native",
+        "model": "pi-h3-1.5-fl2va-q4_k_m",
+        "label": "π-H3 1.5 FL2VA · Q4_K_M · 2 ou 4 passos"
+      },
+      {
+        "service": "local-native",
+        "model": "pi-h3-1.5-dwd-fl2va-q4_k_m",
+        "label": "π-H3 1.5 DWD FL2VA · Q4_K_M · 2 ou 4 passos"
       },
       {
         "service": "fal",

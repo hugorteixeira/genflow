@@ -2,7 +2,7 @@
 # provider errors must never be interpolated into a message.
 .gen_input_labels <- function(operation) {
   c(add_img = if (operation == "video.generate") "referência visual" else "imagem",
-    image = "quadro", audio = if (operation == "video.generate") "fala" else "áudio",
+    image = "quadro", last_image = "quadro final", audio = if (operation == "video.generate") "fala" else "áudio",
     source_video = "vídeo para editar", reference_clip = "clipe", reference_sound = "som",
     reference_audio = "referência de voz", context_video = "vídeo para análise",
     context_audio = "áudio para análise", pdf = "PDF", lyrics = "letra", instructions = "instruções")
@@ -25,13 +25,18 @@
 .gen_match_routes <- function(routes, operation, inputs, complete) {
   matching <- Filter(function(x) identical(x$operation, operation) && !is.null(x$transport), routes)
   if (!length(matching)) return(.gen_input_decision(FALSE, "model_operation_unavailable"))
-  images <- sum(inputs %in% c("image", "add_img"))
+  images <- sum(inputs %in% c("image", "last_image", "add_img"))
   videos <- sum(inputs %in% c("source_video", "reference_clip"))
   pending <- overflow <- NULL
   alternatives <- character()
   for (route in matching) {
     if (length(setdiff(inputs, unlist(route$inputs)))) next
     lim <- route$limits
+    if ("last_image" %in% unlist(route$inputs) &&
+        anyDuplicated(inputs[inputs %in% c("image", "last_image")])) {
+      overflow <- .gen_input_decision(FALSE, "model_duplicate_keyframe")
+      next
+    }
     if (images > (lim$max_images %||% Inf) || videos > (lim$max_videos %||% Inf)) {
       overflow <- if (images > (lim$max_images %||% Inf))
         .gen_input_decision(FALSE, "model_image_count", params = list(count = images, limit = lim$max_images))

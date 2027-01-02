@@ -30,3 +30,25 @@ test_that("a missing remote model never falls through to a different target or v
   expect_identical(last$path, "user/submit")
   expect_error(gen_worker_decide(id,"redirect"))
 })
+
+test_that("worker submissions use explicit pi-H3 endpoints before uploading images", {
+  id <- "pi-h3-1.5-dwd-fl2va-q4_k_m"
+  end <- file.path(withr::local_tempdir(), "end.png")
+  writeBin(as.raw(1:4), end)
+  count <- 0L
+  testthat::local_mocked_bindings(.worker_call = function(path, body = list(), ...) {
+    if (path == "user/view") return(list(devices=list(list(id="gpu",
+      data=list(list(id=id,operation="video.generate"))))))
+    if (path == "user/upload") {
+      count <<- count + 1L
+      return(list(accepted=TRUE))
+    }
+    list(id=vapply(body$references, `[[`, "", "role"))
+  })
+  submit <- function(files) gen_worker_submit("video.generate",id,"gpu",text="Sea",files=files)
+  expect_identical(submit(end),"image")
+  expect_identical(submit(c(last_image=end)),"last_image")
+  expect_identical(submit(c(end,end)),c("image","last_image"))
+  expect_error(submit(rep(end,3)))
+  expect_equal(count,4L)
+})

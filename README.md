@@ -940,8 +940,11 @@ MP4 from text or an initial image. HunyuanVideo 1.5 I2V requires an initial
 image and uses 480p. MiniMax H3 Ref2VA uses an image plus up to eight
 additional references in `add_img`. Pika H3 Flex takes six steps and HyperFlow H3
 Flash offers four, six or eight, plus an experimental three-step schedule.
-All three H3 profiles default to 1344 × 768 at 16:9. Pika also offers 832 × 480.
+All three Ref2VA profiles default to 1344 × 768 at 16:9. Pika also offers 832 × 480.
 MiniMax H3 accepts 4–15 seconds and HyperFlow and Pika accept 5–15 seconds.
+[π-H3 1.5](inst/doc/video.md#pi-h3-15) accepts text and optional initial
+and final frames. Choose two or four steps, 480p or 768p and 2–15 seconds.
+The DWD profile uses its own final pixel projection on Vulkan.
 Use `gen_model_routes()` to inspect exact dimensions per aspect ratio.
 Install the engine and selected weights once. Inference
 runs on the selected Vulkan device without contacting a provider.

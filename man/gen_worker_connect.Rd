@@ -50,7 +50,9 @@ use the saved default for this operation.}
 \item{text}{Prompt or speech text.}
 
 \item{files}{Local paths. For transcription supply one audio file. For
-video the first image is the initial frame. Remaining images are references.}
+video the first image is the initial frame. Remaining images are references.
+For pi-H3 the second image is the final frame. Use a single named
+\code{c(last_image = "end.png")} for final-frame-only generation.}
 
 \item{options}{Named list of local generation settings.}
 

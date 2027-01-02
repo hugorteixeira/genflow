@@ -4,16 +4,18 @@
   file.path(.genflow_first_env("XDG_DATA_HOME", "~/.local/share"), "genflow", "stable-diffusion.cpp")
 }
 
-.gen_sdcpp_runtime <- function(files, extra = NULL) {
+.gen_sdcpp_runtime <- function(files, extra = NULL, dwd = FALSE) {
   default <- path.expand(file.path(.gen_sdcpp_root(), "bin", "sd-cli"))
   bin <- path.expand(.genflow_first_env("GENFLOW_SDCPP_BIN", if (file.exists(default)) default else "sd-cli"))
+  if (dwd) bin <- path.expand(.genflow_first_env("GENFLOW_SDCPP_DWD_BIN",
+    file.path(.gen_sdcpp_root(), "bin", "sd-cli-pih3-dwd")))
   bin <- unname(Sys.which(bin))
   required <- c(files, extra)
   info <- file.info(required)
   missing <- is.na(info$size) | info$isdir | info$size <= 0 | file.access(required, 4L) != 0L
   backend <- tolower(.genflow_first_env("GENFLOW_SDCPP_BACKEND", "vulkan0"))
   vram <- .genflow_first_env("GENFLOW_SDCPP_MAX_VRAM", "10")
-  problem <- if (!nzchar(bin)) "Executável sd-cli ausente." else if (any(missing)) {
+  problem <- if (dwd && !nzchar(bin)) "Executável sd-cli-pih3-dwd ausente." else if (!nzchar(bin)) "Executável sd-cli ausente." else if (any(missing)) {
     paste("Pesos ausentes ou incompletos", paste(basename(required[missing]), collapse = ", "))
   } else if (!grepl("^(cpu|vulkan[0-9]+|cuda[0-9]+|metal[0-9]*)$", backend) || !grepl("^[1-9][0-9]?$", vram)) {
     "Use um dispositivo local do sd-cli e um limite de VRAM entre 1 e 99 GiB."

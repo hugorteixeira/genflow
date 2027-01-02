@@ -1,0 +1,417 @@
+Genflow pi-H3 DWD support for stable-diffusion.cpp 96eeca1
+Upstream context and modified sections are based on stable-diffusion.cpp.
+
+MIT License
+
+Copyright (c) 2023 leejet
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+--- a/src/dgl/models/component_sources.cpp
++++ b/src/dgl/models/component_sources.cpp
+@@ -117,6 +117,10 @@
+                 }
+                 break;
+             case ModelComponent::VAE:
++                if (sd_version_is_minimax_h3(family) && has_prefix("dwd_pixel_refiner.")) {
++                    prefix = "pi_h3_refiner.";
++                    break;
++                }
+                 if (detected == VERSION_COUNT && !has_prefix("first_stage_model.") && !has_prefix("vae.")) {
+                     prefix = "vae.";
+                 }
+--- a/src/dgl/models/diffusion_prediction.h
++++ b/src/dgl/models/diffusion_prediction.h
+@@ -67,6 +67,9 @@
+         const UNetBlockProcessor* unet_block_processor      = nullptr;
+         uint64_t prefix_id                                  = 0;
+ 
++        // Owned by one sampling run. Never reuse another request's video features.
++        sd::Tensor<float>* pi_h3_features = nullptr;
++
+         void blend_mask(Tensor<float>& latent) const {
+             if (!mask.empty())
+                 latent = latent * mask + base * (1.f - mask);
+--- a/src/dgl/models/dit.cpp
++++ b/src/dgl/models/dit.cpp
+@@ -430,7 +430,7 @@
+         } else if (sd_version_is_minimax_h3(version())) {
+             params.extra = MiniMaxH3DiffusionExtra{present(condition.c_token_types), present(condition.c_position_ids),
+                                                    present(condition.c_ref_audios), present(condition.c_reference_blocks),
+-                                                   options.audio_length, options.video_sigma_shift, options.audio_sigma_shift, step.target_sigma, step.prefix_id};
++                                                   options.audio_length, options.video_sigma_shift, options.audio_sigma_shift, step.target_sigma, step.prefix_id, step.pi_h3_features};
+         } else if (sd_version_is_ltxav(version())) {
+             params.extra = LTXAVDiffusionExtra{nullptr, present(audio_time), options.audio_length, options.fps,
+                                                present(options.video_positions), first(condition.extra_c_crossattns), present(step.mask)};
+--- a/src/dgl/models/vae.cpp
++++ b/src/dgl/models/vae.cpp
+@@ -126,6 +126,11 @@
+     }
+ 
+     void VAE::validate_vae_latent(const Tensor<float>& latent) const {
++        if (first_stage_model->get_desc() == "pi_h3_dwd") {
++            if (latent.dim() != 5 || latent.shape()[3] <= 24)
++                throw std::runtime_error("missing pi-H3 DWD features");
++            return;
++        }
+         const auto* kl      = dynamic_cast<const AutoEncoderKL*>(first_stage_model.get());
+         const auto* ltx     = dynamic_cast<const LTXVideoVAE*>(first_stage_model.get());
+         const auto rank     = latent.dim();
+--- a/src/dgl/ops/sampling.cpp
++++ b/src/dgl/ops/sampling.cpp
+@@ -65,6 +65,7 @@
+         const auto& base         = options.denoise_mask ? *options.base : empty;
+         const bool terminal_zero = sigmas.back() == 0.f;
+         SamplingObservation observation({model, events, static_cast<int>(sigmas.size() - 1), terminal_zero, parameterization}, options.observer);
++        Tensor<float> pi_h3_features;
+         const auto evaluate = [&](const Tensor<float>& x, float sigma, int index) {
+             events.check_cancelled();
+             models::DiffusionPredictionStep step{base.empty() ? x : base, mask};
+@@ -78,6 +79,8 @@
+                 step.target_sigma = sigmas[target];
+             if (index + 1 >= 0 && static_cast<size_t>(index + 1) < sigmas.size())
+                 step.lookahead_sigma = sigmas[static_cast<size_t>(index + 1)];
++            if (step.target_sigma == 0.f)
++                step.pi_h3_features = &pi_h3_features;
+             if (solver.prepare_step)
+                 solver.prepare_step(step);
+ 
+@@ -95,6 +98,10 @@
+         if (options.finish.value_or(false) && !terminal_zero)
+             output = parameterization.finish(sigmas.back(), output);
+         observation.end(output);
++        if (!pi_h3_features.empty()) {
++            LOG_INFO("pi-H3 DWD: final target features %s", sd::tensor_shape_to_string(pi_h3_features.shape()).c_str());
++            return pi_h3_features;
++        }
+         return output;
+     }
+ 
+--- a/src/model/diffusion/minimax_h3.hpp
++++ b/src/model/diffusion/minimax_h3.hpp
+@@ -69,6 +69,7 @@
+         float norm_eps                   = 1e-5f;
+         float qk_norm_eps                = 1e-5f;
+         float final_norm_eps             = 1e-5f;
++        bool dwd = false;
+         bool two_time                    = false;
+         std::vector<LowRankShape> block_ranks;
+ 
+@@ -156,6 +157,7 @@
+             if (fc1 != nullptr) {
+                 config.ffn_hidden_size = fc1->ne[1] / 2;
+             }
++            config.dwd = find("dwd_norm_out.linear.weight") != nullptr;
+             config.two_time = find("endpoint_time_embedder.proj_in.weight") != nullptr;
+             if (const auto* weight = find("condition_proj.weight")) {
+                 config.text_dim = weight->logical_ne0();
+@@ -873,6 +875,9 @@
+                     std::make_shared<TransformerBlock>(config, config.block_ranks.empty() ? LowRankShape{} : config.block_ranks[static_cast<size_t>(i)]);
+             }
+             blocks["final_layer"] = std::make_shared<FinalLayer>(config);
++            if (config.dwd)
++                blocks["dwd_norm_out"] = std::make_shared<AdaLayerNormModulation>(
++                    config.time_embed_dim, config.hidden_size, 2, 1, true, true);
+         }
+ 
+         void init_params(ggml_context* ctx,
+@@ -983,7 +988,7 @@
+                                                       const TokenModulationSpan& video_segment,
+                                                       const TokenModulationSpan& audio_segment,
+                                                       float sigma,
+-                                                      float sigma_next) {
++                                                      float sigma_next, ggml_tensor*& features) {
+             auto video_proj = std::dynamic_pointer_cast<Linear>(blocks["video_patch_proj"]);
+ 
+             std::vector<std::pair<int64_t, int64_t>> condition_video_ranges;
+@@ -1093,6 +1098,16 @@
+                 sd::ggml_graph_cut::mark_graph_cut(h, cut, "hidden_states");
+             }
+ 
++            if (config.dwd && sigma_next == 0.f) {
++                // The layout already stores the time row without the tag multiplier here.
++                auto proj = std::dynamic_pointer_cast<AdaLayerNormModulation>(blocks["dwd_norm_out"]);
++                auto row = modulation_row(ctx, proj->forward(ctx, t_emb), config.hidden_size,
++                                          2, 1, video_segment.modulation_row);
++                auto x = ggml_ext_slice(ctx, h, 1, video_segment.start, video_segment.end, false);
++                // Affine-free LayerNorm and (scale, shift), unlike the regular RMSNorm head.
++                auto norm = ggml_norm(ctx->ggml_ctx, x, config.final_norm_eps);
++                features = ggml_ext_modulate(ctx, norm, row[1], row[0]);
++            }
+             auto final_layer = std::dynamic_pointer_cast<FinalLayer>(blocks["final_layer"]);
+             auto output      = final_layer->forward(ctx, h, t_emb, video_segment, audio_segment, sigma, sigma_next);
+             auto video_out   = DiT::unpatchify_3d(ctx,
+@@ -1589,6 +1604,7 @@
+             }
+ #endif
+             auto context = refined_context(&runner_ctx, graph, context_tensor, prefix_id);
++            ggml_tensor* features = nullptr;
+             auto output  = model.forward(&runner_ctx,
+                                          video,
+                                          audio,
+@@ -1609,7 +1625,7 @@
+                                          layout.video_segment,
+                                          layout.audio_segment,
+                                          sigma_v,
+-                                         video_sigma_next);
++                                         video_sigma_next, features);
+             // Convert the model's audio velocity to d(c_a) / d(sigma_v).
+             if (output.second != nullptr) {
+                 output.second = ggml_add(compute_ctx,
+@@ -1619,6 +1635,12 @@
+                                                         1.f + (audio_scale - 1.f) * sigma_a));
+             }
+             auto merged = output.second == nullptr ? output.first : merge_av_latents(&runner_ctx, output.first, output.second);
++            if (features) {
++                auto flatten = [&](ggml_tensor* v) {
++                    return ggml_reshape_1d(compute_ctx, ggml_ext_cont(&runner_ctx, v), ggml_nelements(v));
++                };
++                merged = ggml_concat(compute_ctx, flatten(merged), flatten(features), 0);
++            }
+             ggml_build_forward_expand(graph, merged);
+             return graph;
+         }
+@@ -1672,9 +1694,24 @@
+                 return build_graph(*params.x, *params.context, extra->prefix_id, conditions, audio_conditions, layout,
+                                    extra->audio_length, sigma_v, sigma_a, audio_scale, extra->video_sigma_next, tile_rows);
+             };
++            auto unpack = [&](std::optional<sd::Tensor<float>> computed) {
++                auto result = take_or_empty(std::move(computed));
++                if (config.dwd && extra->video_sigma_next == 0.f && !result.empty()) {
++                    const auto& shape = params.x->shape();
++                    const int64_t offset = params.x->numel();
++                    const int64_t count = (layout.video_segment.end - layout.video_segment.start) * config.hidden_size;
++                    if (!extra->pi_h3_features || result.numel() != offset + count || config.hidden_size % 4)
++                        throw std::runtime_error("invalid pi-H3 DWD output");
++                    // Preserve the DiT's contiguous [token,hidden] order until expansion.
++                    *extra->pi_h3_features = sd::Tensor<float>(
++                        {shape[0], shape[1], shape[2], config.hidden_size / 4, 1},
++                        std::vector<float>(result.data() + offset, result.data() + offset + count));
++                    result.resize(shape);
++                }
++                return restore_trailing_singleton_dims(std::move(result), params.x->dim());
++            };
+             const auto whole_graph = [&] {
+-                return restore_trailing_singleton_dims(GGMLRunner::compute([&] { return get_graph(0); }, n_threads, false),
+-                                                       params.x->dim());
++                return unpack(GGMLRunner::compute([&] { return get_graph(0); }, n_threads, false));
+             };
+             if (!can_segment_graph() || (attn_type != SDAttentionType::FLASH && attn_type != SDAttentionType::SOL &&
+                                          attn_type != SDAttentionType::SPARK)) {
+@@ -1734,8 +1771,7 @@
+                     return ggml_backend_supports_op(runtime_backend, ggml_set_rows(c, residual, update, indices));
+                 });
+             };
+-            return restore_trailing_singleton_dims(compute_with_token_tiles(get_graph, supports_tile, shape_key, max_rows, min_rows, n_threads),
+-                                                   params.x->dim());
++            return unpack(compute_with_token_tiles(get_graph, supports_tile, shape_key, max_rows, min_rows, n_threads));
+         }
+     };
+ 
+--- a/src/model/diffusion/model.hpp
++++ b/src/model/diffusion/model.hpp
+@@ -100,6 +100,7 @@
+     float audio_sigma_shift                                       = 3.f;
+     float video_sigma_next                                        = NAN;
+     uint64_t prefix_id                                            = 0;
++    sd::Tensor<float>* pi_h3_features                              = nullptr;
+ };
+ 
+ struct MiniT2IDiffusionExtra {
+--- a/src/model/vae/minimax_h3_vae.hpp
++++ b/src/model/vae/minimax_h3_vae.hpp
+@@ -29,6 +29,7 @@
+     }
+ 
+     struct MiniMaxH3VAEConfig {
++        int dwd_dim = 0;
+         int num_layers      = 36;
+         int patch_size_t    = 4;
+         int hidden_size     = 2048;
+@@ -39,6 +40,13 @@
+             MiniMaxH3VAEConfig config;
+             config.sol = tensors.count(prefix + ".decoder.blocks.0.scale1") != 0;
+             auto proj  = tensors.find(prefix + ".decoder.proj_out.weight");
++            auto expand = tensors.find(prefix + ".decoder.feature_expand.weight");
++            if (expand != tensors.end()) {
++                config.dwd_dim = expand->second.logical_ne0();
++                if (!config.sol || config.dwd_dim % 4 || expand->second.ne[1] != config.hidden_size * 4 ||
++                    proj == tensors.end() || !tensors.count(prefix + ".decoder.first_frame_proj_out.weight"))
++                    throw std::runtime_error("unsupported pi-H3 DWD refiner");
++            }
+             if (const auto embedder = tensors.find(prefix + ".decoder.x_embedder.weight"); embedder != tensors.end()) {
+                 config.hidden_size = static_cast<int>(embedder->second.ne[1]);
+             }
+@@ -467,10 +475,16 @@
+         static constexpr int patch_size          = 16;
+         int patch_size_t;
+         bool sol;
++        int dwd_dim;
+ 
+         explicit Decoder(const MiniMaxH3VAEConfig& config)
+-            : dim(config.hidden_size), num_layers(config.num_layers), patch_size_t(config.patch_size_t), sol(config.sol) {
+-            blocks["x_embedder"] = std::make_shared<Linear>(24, dim, true);
++            : dim(config.hidden_size), num_layers(config.num_layers), patch_size_t(config.patch_size_t), sol(config.sol), dwd_dim(config.dwd_dim) {
++            if (dwd_dim) {
++                blocks["feature_expand"] = std::make_shared<Linear>(dwd_dim, 4 * dim, true);
++                blocks["first_frame_proj_out"] = std::make_shared<Linear>(dim, 3 * patch_size * patch_size, true, true);
++            } else {
++                blocks["x_embedder"] = std::make_shared<Linear>(24, dim, true);
++            }
+             for (int i = 0; i < num_layers; ++i) {
+                 blocks[(sol ? "blocks." : "transformer_blocks.") + std::to_string(i)] =
+                     std::make_shared<DecoderBlock>(dim);
+@@ -506,18 +520,22 @@
+             int64_t width      = z->ne[0];
+             int64_t height     = z->ne[1];
+             int64_t num_frames = z->ne[2];
+-            int64_t batch_size = z->ne[3] / 24;
+-            GGML_ASSERT(batch_size == 1);
+-
+-            z                   = ggml_cont(ctx->ggml_ctx,
+-                                            ggml_ext_torch_permute(ctx, z, 3, 0, 1, 2));
+-            z                   = ggml_reshape_3d(ctx->ggml_ctx,
+-                                                  z,
+-                                                  24,
+-                                                  width * height * num_frames,
+-                                                  batch_size);
+-            auto x_embedder     = std::dynamic_pointer_cast<Linear>(blocks["x_embedder"]);
+-            auto h              = x_embedder->forward(ctx, z);
++            ggml_tensor* h;
++            if (dwd_dim) {
++                auto c = ctx->ggml_ctx;
++                const int64_t cols = width / 2, rows = height * num_frames / 2;
++                auto expand = std::dynamic_pointer_cast<Linear>(blocks["feature_expand"]);
++                auto expanded = expand->forward(ctx, ggml_reshape_2d(c, z, dwd_dim, cols * rows));
++                // Each 32px token produces a row-major 2x2 grid of 16px tokens.
++                auto pairs = ggml_reshape_4d(c, expanded, 2 * dim, 2, cols, rows);
++                auto ordered = ggml_cont(c, ggml_permute(c, pairs, 0, 2, 1, 3));
++                h = ggml_reshape_3d(c, ordered, dim, width * height * num_frames, 1);
++            } else {
++                GGML_ASSERT(z->ne[3] == 24);
++                z = ggml_cont(ctx->ggml_ctx, ggml_ext_torch_permute(ctx, z, 3, 0, 1, 2));
++                z = ggml_reshape_3d(ctx->ggml_ctx, z, 24, width * height * num_frames, 1);
++                h = std::dynamic_pointer_cast<Linear>(blocks["x_embedder"])->forward(ctx, z);
++            }
+             int64_t num_patches = h->ne[1];
+             auto zero           = ggml_ext_scale(ctx,
+                                                  ggml_ext_slice(ctx, h, 1, 0, 1),
+@@ -556,11 +574,25 @@
+                 for (int64_t t = 0; t < num_frames; t += sol_block_size) {
+                     const int64_t end = std::min(t + sol_block_size, num_frames);
+                     auto rows         = ggml_ext_slice(ctx, h, 1, t * frame_rows, end * frame_rows, false);
+-                    auto patches      = proj_out->forward(ctx, norm_out->forward(ctx, rows));
+-                    auto pixels       = DiT::unpatchify_3d(ctx, patches, end - t, height, width,
++                    auto normalized = norm_out->forward(ctx, rows);
++                    ggml_tensor* pixels;
++                    if (dwd_dim) {
++                        // First token in EACH native block emits one frame, the rest emit four.
++                        auto first_proj = std::dynamic_pointer_cast<Linear>(blocks["first_frame_proj_out"]);
++                        auto first = first_proj->forward(ctx, ggml_ext_slice(ctx, normalized, 1, 0, frame_rows, false));
++                        pixels = DiT::unpatchify_3d(ctx, first, 1, height, width, 1, patch_size, patch_size, true);
++                        if (end - t > 1) {
++                            auto rest = ggml_ext_slice(ctx, normalized, 1, frame_rows, (end - t) * frame_rows, false);
++                            auto other = DiT::unpatchify_3d(ctx, proj_out->forward(ctx, rest), end - t - 1, height, width,
+                                                            patch_size_t, patch_size, patch_size, true);
+-                    // Keep only the last frame of the first latent patch in each native block.
+-                    pixels              = ggml_ext_slice(ctx, pixels, 2, patch_size_t - 1, pixels->ne[2], false);
++                            pixels = ggml_concat(ctx->ggml_ctx, pixels, other, 2);
++                        }
++                    } else {
++                        auto patches = proj_out->forward(ctx, normalized);
++                        pixels = DiT::unpatchify_3d(ctx, patches, end - t, height, width,
++                                                    patch_size_t, patch_size, patch_size, true);
++                        pixels = ggml_ext_slice(ctx, pixels, 2, patch_size_t - 1, pixels->ne[2], false);
++                    }
+                     pixels              = denormalize_and_clamp(pixels);
+                     const int64_t count = pixels->ne[2];
+                     for (int64_t c = 0; c < channels; ++c) {
+@@ -590,6 +622,10 @@
+ 
+         explicit MiniMaxH3VideoVAE(const MiniMaxH3VAEConfig& config)
+             : single_frame(config.patch_size_t == 1), vit_decoder_2d(config.vit_decoder_2d) {
++            if (config.dwd_dim) {
++                blocks["decoder"] = std::make_shared<Decoder>(config);
++                return;
++            }
+             blocks["encoder"]         = std::make_shared<Encoder>();
+             blocks["quant_conv"]      = std::make_shared<Conv3d>(48, 48, std::tuple{1, 1, 1});
+             blocks["post_quant_conv"] = std::make_shared<Conv3d>(24,
+@@ -621,6 +657,9 @@
+                             const std::array<SolAttentionPlan::Inputs, 2>& sol_inputs,
+                             ggml_tensor* pixel_mean,
+                             ggml_tensor* pixel_std) {
++            if (!blocks.count("post_quant_conv"))
++                return std::dynamic_pointer_cast<Decoder>(blocks["decoder"])->forward(
++                    ctx, latent, pe, shifted_pe, sol_inputs, pixel_mean, pixel_std);
+             auto post_quant = std::dynamic_pointer_cast<UnaryBlock>(blocks["post_quant_conv"]);
+             auto decoder    = std::dynamic_pointer_cast<Decoder>(blocks["decoder"]);
+             if (vit_decoder_2d) {
+@@ -674,7 +713,7 @@
+ 
+         std::string get_desc() override {
+             if (config.sol) {
+-                return "sol_h3_vae";
++                return config.dwd_dim ? "pi_h3_dwd" : "sol_h3_vae";
+             }
+             if (config.vit_decoder_2d) {
+                 return "minimax_h3_image_vae";
+@@ -1022,6 +1061,9 @@
+         sd::Tensor<float> _compute(const int n_threads,
+                                    const sd::Tensor<float>& z,
+                                    bool decode_graph) override {
++            if (config.dwd_dim && (!decode_graph || z.dim() != 5 || z.shape()[3] != config.dwd_dim / 4 ||
++                                   z.shape()[0] % 2 || z.shape()[1] % 2 || z.shape()[4] != 1))
++                throw std::runtime_error("pi-H3 DWD requires the final FL2VA feature grid");
+             auto input = ensure_video_shape(z);
+             std::unique_ptr<SolAttentionPlan> sol_plan;
+             std::unique_ptr<SolAttentionPlan> shifted_plan;
+--- a/src/model_loader_files.cpp
++++ b/src/model_loader_files.cpp
+@@ -94,7 +94,14 @@
+                 continue;
+             for (auto& entry : prefixed_tensors(file.tensors, file.prefix)) {
+                 TensorStorage tensor            = std::move(entry.second);
+-                tensor.name                     = convert_tensor_name(tensor.name, version);
++                if (file.prefix == "pi_h3_refiner.") {
++                    const std::string start = file.prefix + "dwd_pixel_refiner.";
++                    if (!starts_with(tensor.name, start))
++                        continue;
++                    tensor.name = "first_stage_model.decoder." + tensor.name.substr(start.size());
++                } else {
++                    tensor.name = convert_tensor_name(tensor.name, version);
++                }
+                 tensor_storage_map[tensor.name] = std::move(tensor);
+             }
+         }
+@@ -110,6 +117,15 @@
+             }
+             bool matched = false;
+             for (const auto& [name, tensor] : replacements) {
++                // DWD adds a second final projection instead of replacing the velocity head.
++                if (sd_version_is_minimax_h3(version) &&
++                    (name == "model.diffusion_model.dwd_norm_out.linear.weight" ||
++                     name == "model.diffusion_model.dwd_norm_out.linear.bias")) {
++                    auto& layer = tensor_storage_map[name];
++                    layer = *tensor;
++                    layer.name = name;
++                    continue;
++                }
+                 auto target = tensor_storage_map.find(name);
+                 if (target == tensor_storage_map.end())
+                     continue;

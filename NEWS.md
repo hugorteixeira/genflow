@@ -1,3 +1,9 @@
+# genflow 0.0.71
+
+- Added local π-H3 1.5 FL2VA and DWD video generation with independent
+  `image` and `last_image` inputs and matching two- and four-step adapters.
+  Both profiles are available to paired workers with the matching runtime.
+
 # genflow 0.0.70
 
 - The private `mimi-5` speech profile uses the matching local reference,

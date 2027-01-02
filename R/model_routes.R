@@ -25,6 +25,12 @@
       limits$defaults <- list(resolution = profile$resolutions[[1L]], aspect_ratio = "16:9",
                               duration_seconds = profile$default_duration, fps = profile$fps)
     }
+    if (!is.null(profile$dwd)) {
+      limits$max_images <- 2L
+      limits$steps <- as.list(profile$step_choices)
+      limits$defaults$steps <- profile$steps
+      return(list(make(c("image", "last_image"), required, limits)))
+    }
     return(list(make(c("image", if (refs) "add_img"), required, limits)))
   }
   if (service=="fal" && model %in% c("fal-ai/kling-video/ai-avatar/v2/standard","fal-ai/kling-video/ai-avatar/v2/pro"))

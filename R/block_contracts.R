@@ -334,7 +334,7 @@ gen_validate_call <- function(block, args = list(), version = NULL, bound = char
   }
   if (isTRUE(check_capabilities) || block == "gen_txt") .gen_validate_argument_rules(contract, args, usable, add, bound, bindings_known)
   if (check_capabilities && usable("service") && usable("model") && .gen_scalar(args$model)) {
-    keys <- intersect(names(schema$properties),c("add_img","source_video","reference_clip","reference_sound","context_video","context_audio","pdf",if(block=="gen_tts") c("instructions","reference_audio"),if(block=="gen_music") "lyrics",if(block=="gen_stt") "audio",if(block=="gen_video") c("audio","image")))
+    keys <- intersect(names(schema$properties),c("add_img","source_video","reference_clip","reference_sound","context_video","context_audio","pdf",if(block=="gen_tts") c("instructions","reference_audio"),if(block=="gen_music") "lyrics",if(block=="gen_stt") "audio",if(block=="gen_video") c("audio","image","last_image")))
     # Bindings name unique arguments, whereas ordered content can bind several
     # attachments to a single argument. Count both literal and connected media.
     roles <- c(if (bindings_known) bound_roles[bound_roles %in% keys],

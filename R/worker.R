@@ -50,6 +50,8 @@
 #' @param text Prompt or speech text.
 #' @param files Local paths. For transcription supply one audio file. For
 #'   video the first image is the initial frame. Remaining images are references.
+#'   For pi-H3 the second image is the final frame. Use a single named
+#'   `c(last_image = "end.png")` for final-frame-only generation.
 #' @param options Named list of local generation settings.
 #' @param anonymous Hide your display name from the device owner.
 #' @param nonce Unique request key. Reuse with identical arguments to retry a submission.
@@ -137,9 +139,18 @@ gen_worker_submit <- function(operation, model, target = NULL, text = "", files 
   } else {
     stopifnot(is.character(text), length(text) == 1L, nzchar(text),
       length(files) <= switch(operation, audio.speak = 0L, image.generate = 10L, video.generate = 9L))
+    roles <- rep("add_img", length(files))
+    if (operation == "video.generate" && length(files)) {
+      roles[1L] <- "image"
+      if (!is.null(.gen_native_video_profiles[[model]]$dwd)) {
+        stopifnot(length(files) <= 2L)
+        if (length(files) == 2L || identical(names(files), "last_image"))
+          roles[length(files)] <- "last_image"
+      }
+    }
     body$references <- lapply(seq_along(files), function(i) {
       ref <- .worker_upload(files[[i]], i, body$nonce)
-      ref$role <- if (operation == "video.generate" && i == 1L) "image" else "add_img"
+      ref$role <- roles[[i]]
       ref
     })
   }
