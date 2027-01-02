@@ -1,4 +1,8 @@
-# genflow (development version)
+# genflow 0.0.75
+
+- Coordinate provider credential edits across applications with a revision
+  check under the file lock. A dedicated shared provider directory is opt-in.
+- Identify missing credentials when refreshing provider catalogs.
 
 - Preserve native H3 audio during MP4 conversion. Standard π-H3 1.5 and
   DWD decode sound from the same sampling pass as the video. Existing DWD

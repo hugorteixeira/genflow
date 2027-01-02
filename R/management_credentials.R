@@ -62,16 +62,24 @@ gen_detect_credentials <- function(providers = NULL, paths = NULL) .gen_manageme
 #'   never the saved values. Saving uses the existing inter-process lock and
 #'   atomic replacement. It does not reload other processes or restart services.
 #' @export
-gen_save_credentials <- function(values, path = NULL, backup = TRUE, set_session = TRUE) .gen_management({
+gen_save_credentials <- function(values, path = NULL, backup = TRUE, set_session = TRUE,
+                                 expected_revision = NULL) .gen_management({
   .gen_management_assert((is.character(values) || is.list(values)) && length(values) > 0L,
     "values")
   .gen_credential_vars(names(values))
   .gen_management_assert(all(vapply(as.list(values), function(value)
     .gen_scalar(value) && !grepl("[\r\n]", value), logical(1))), "values")
+  guard <- NULL
+  if (!is.null(expected_revision)) {
+    .gen_management_string(expected_revision, "expected_revision")
+    guard <- function(target) {
+      if (!identical(.gen_credential_revision(target), expected_revision)) .gen_archive_error(TRUE)
+    }
+  }
   .genflow_save_credentials(unlist(values, use.names = TRUE),
     path = .gen_management_path(path),
     backup = .gen_management_flag(backup, "backup"),
-    set_session = .gen_management_flag(set_session, "set_session"))
+    set_session = .gen_management_flag(set_session, "set_session"), guard = guard)
 })
 
 #' @rdname gen_credentials
@@ -83,6 +91,7 @@ gen_save_credentials <- function(values, path = NULL, backup = TRUE, set_session
 #' @param password Archive passphrase, supplied interactively by the caller.
 #' @param overwrite Explicitly permit replacement of selected existing fields.
 #' @param expected_revision Destination revision from [gen_preview_credentials()].
+#'   For direct saves, an optional check performed inside the file lock.
 gen_import_credentials <- function(selection, path = NULL, backup = TRUE, set_session = TRUE,
                                    archive = NULL, password = NULL, overwrite = FALSE,
                                    expected_revision = NULL) .gen_management({

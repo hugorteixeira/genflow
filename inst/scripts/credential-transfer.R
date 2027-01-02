@@ -3,6 +3,8 @@
 args <- commandArgs(trailingOnly = TRUE)
 stopifnot(length(args) == 1L)
 result <- tryCatch({
+  shared <- Sys.getenv("GENFLOW_SHARED_CREDENTIALS_FILE")
+  if (nzchar(shared)) stopifnot(identical(args[[1L]], shared), file.access(shared, 4L) == 0L)
   input <- file("stdin", "rb")
   data <- readBin(input, raw(), n = 300001L)
   close(input)

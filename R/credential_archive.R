@@ -11,17 +11,18 @@
     stage = "management", outcome = "not_started")
 }
 
+.gen_credential_revision <- function(path) {
+  if (!file.exists(path)) return("absent")
+  con <- file(path, "rb")
+  on.exit(close(con))
+  as.character(openssl::sha256(con))[[1L]]
+}
+
 .gen_archive_state <- function(path) {
   path <- .genflow_credentials_path(.gen_management_path(path))
-  revision <- function() {
-    if (!file.exists(path)) return("absent")
-    con <- file(path, "rb")
-    on.exit(close(con))
-    as.character(openssl::sha256(con))[[1L]]
-  }
-  initial <- revision()
+  initial <- .gen_credential_revision(path)
   x <- .genflow_read_env_assignments(path, .gen_archive_specs()$env, literal = TRUE)
-  if (!identical(initial, revision())) .gen_archive_error(TRUE)
+  if (!identical(initial, .gen_credential_revision(path))) .gen_archive_error(TRUE)
   x <- x[!duplicated(x$env, fromLast = TRUE), ]
   list(values = stats::setNames(x$value, x$env), revision = initial)
 }

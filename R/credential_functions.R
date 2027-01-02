@@ -642,6 +642,25 @@
   .genflow_release_file_lock(lock)
 }
 
+.genflow_publish_credential_mode <- function(staging, path) {
+  # Only the explicitly configured provider file may be group-readable.
+  # Backups, lock owners, personal files and unfinished writes stay private.
+  shared <- Sys.getenv("GENFLOW_SHARED_CREDENTIALS_FILE")
+  if (!nzchar(shared) || !identical(shared, path)) return(invisible(NULL))
+  parent <- dirname(path)
+  info <- file.info(parent)
+  if (.Platform$OS.type != "unix" || !startsWith(path, "/") ||
+      !identical(normalizePath(parent, mustWork = TRUE), parent) ||
+      !identical(as.character(info$mode), "2770") ||
+      !identical(info$gid, file.info(staging)$gid) ||
+      !identical(Sys.readlink(path), "") ||
+      !isTRUE(Sys.chmod(staging, "0640", use_umask = FALSE)) ||
+      !identical(as.character(file.info(staging)$mode), "640")) {
+    stop("Check the private shared provider directory and group.", call. = FALSE)
+  }
+  invisible(NULL)
+}
+
 .genflow_atomic_write_lines <- function(lines,
                                         path,
                                         write_fn = writeLines,
@@ -671,6 +690,7 @@
     stop("Failed to write the credential staging file.", call. = FALSE)
   }
   .genflow_set_private_file_mode(staging)
+  .genflow_publish_credential_mode(staging, path)
 
   target_exists <- file.exists(path)
   if (!target_exists || !isTRUE(portable_replace)) {
@@ -681,7 +701,9 @@
     if (!isTRUE(replaced)) {
       stop("Failed to atomically replace the credential file.", call. = FALSE)
     }
-    .genflow_set_private_file_mode(path)
+    # POSIX rename publishes the already secured inode, including its group.
+    if (!identical(Sys.getenv("GENFLOW_SHARED_CREDENTIALS_FILE"), path))
+      .genflow_set_private_file_mode(path)
     return(invisible(path))
   }
 

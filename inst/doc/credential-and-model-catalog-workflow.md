@@ -9,6 +9,20 @@ The same operations are available without Shiny through the
 [public management API](management-api.md). The app uses that API for masked
 credential state, saving/importing/deleting credentials, catalogs and favorites.
 
+## Coordinating multiple services
+
+For a shared installation, pass the same explicit path to all readers and
+writers. Use `gen_preview_credentials(path = path)$revision` as the
+`expected_revision` argument to `gen_save_credentials()` to reject stale
+edits under the common file lock. An empty assignment disables a saved key.
+
+On Linux, two application accounts may opt into group access for that exact
+file via `GENFLOW_SHARED_CREDENTIALS_FILE`. Provision the regular file first,
+with mode 0640 inside a dedicated setgid 2770 directory whose group contains
+only those accounts. Use a canonical absolute path. Genflow sets the group
+read bit immediately before atomic replacement. Ordinary user files and
+backups keep mode 0600. Keep user login profiles outside the shared directory.
+
 ## Runtime Contract
 
 Provider runtime code continues to read configuration with `Sys.getenv()`.

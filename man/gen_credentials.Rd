@@ -13,7 +13,13 @@ gen_credentials(providers = NULL, path = NULL)
 
 gen_detect_credentials(providers = NULL, paths = NULL)
 
-gen_save_credentials(values, path = NULL, backup = TRUE, set_session = TRUE)
+gen_save_credentials(
+  values,
+  path = NULL,
+  backup = TRUE,
+  set_session = TRUE,
+  expected_revision = NULL
+)
 
 gen_import_credentials(
   selection,
@@ -60,7 +66,8 @@ Secret values are read and written inside the library, not returned to UI.}
 
 \item{overwrite}{Explicitly permit replacement of selected existing fields.}
 
-\item{expected_revision}{Destination revision from \code{\link[=gen_preview_credentials]{gen_preview_credentials()}}.}
+\item{expected_revision}{Destination revision from \code{\link[=gen_preview_credentials]{gen_preview_credentials()}}.
+For direct saves, an optional check performed inside the file lock.}
 
 \item{vars}{Registered environment variable names to remove.}
 

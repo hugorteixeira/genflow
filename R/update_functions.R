@@ -1,3 +1,8 @@
+.gen_catalog_missing_key <- function(name) {
+  .gen_stop("missing_credential", params = list(credential = name),
+    stage = "management", outcome = "not_started")
+}
+
 #' Update OpenAI models list (internal)
 #'
 #' Connects to the OpenAI API, retrieves the list of models and saves a
@@ -13,8 +18,8 @@
 .update_models_openai <- function(directory = NULL, verbose = TRUE) {
 
   # --- 2. API Key ---
-  api_key_openai <- Sys.getenv("OPENAI_API_KEY")
-  if (api_key_openai == "") stop("Error: Environment variable 'OPENAI_API_KEY' not set.")
+  api_key_openai <- trimws(Sys.getenv("OPENAI_API_KEY"))
+  if (!nzchar(api_key_openai)) .gen_catalog_missing_key("OPENAI_API_KEY")
 
   # --- 3. API URL and Headers ---
   api_url <- "https://api.openai.com/v1/models"
@@ -79,7 +84,7 @@
   if (!nzchar(api_key)) {
     api_key <- trimws(Sys.getenv("CLAUDE_API_KEY"))
   }
-  if (!nzchar(api_key)) stop("Error: Environment variable 'ANTHROPIC_API_KEY' not set.")
+  if (!nzchar(api_key)) .gen_catalog_missing_key("ANTHROPIC_API_KEY ou CLAUDE_API_KEY")
 
   base_url <- trimws(Sys.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com"))
   if (!nzchar(base_url)) {
@@ -241,7 +246,8 @@
                                          extra_headers = NULL,
                                          api_key_required = TRUE) {
   if (isTRUE(api_key_required) && !nzchar(api_key)) {
-    stop("Error: API key not set for provider '", provider_id, "'.")
+    missing <- .genflow_required_credentials_missing(provider_id)
+    .gen_catalog_missing_key(if (nrow(missing)) gsub(" or ", " ou ", missing$envs[1L], fixed = TRUE) else provider_id)
   }
 
   base_url_candidates <- c(base_url, base_urls %||% character())
@@ -460,7 +466,7 @@
     api_key <- trimws(Sys.getenv("GEMINI_API_KEY", ""))
   }
   if (!nzchar(api_key)) {
-    stop("Environment variable GOOGLE_API_KEY or GEMINI_API_KEY not set.")
+    .gen_catalog_missing_key("GOOGLE_API_KEY ou GEMINI_API_KEY")
   }
 
   if (is.null(directory) || !length(directory) || is.na(directory[[1]]) ||
