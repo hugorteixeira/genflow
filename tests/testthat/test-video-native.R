@@ -169,7 +169,8 @@ test_that("local video uses a single native process per task and preserves valid
     "frames <- if (mode == 'short') '2' else after('--video-frames')",
     "width <- as.integer(after('-W')) + if (mode == 'wrong_width') 32L else 0L",
     "src <- paste0('color=blue:s=', width, 'x', after('-H'), ':r=', after('--fps'))",
-    "processx::run('ffmpeg', c('-v','error','-f','lavfi','-i',src,'-frames:v',frames,'-threads','1',after('-o')))"), bin)
+    "audio <- if (mode == 'audio') c('-f','lavfi','-i','anoisesrc=color=pink:duration=6:seed=13','-c:a','pcm_s16le')",
+    "processx::run('ffmpeg', c('-v','error','-f','lavfi','-i',src,audio,'-frames:v',frames,'-threads','1',after('-o')))"), bin)
   Sys.chmod(bin, "0755")
   withr::local_envvar(c(GENFLOW_AUDIOCPP_MODELS_DIR = withr::local_tempdir(),
     GENFLOW_SDCPP_MODELS_DIR = dir, GENFLOW_SDCPP_BIN = bin,
@@ -299,11 +300,18 @@ test_that("local video uses a single native process per task and preserves valid
     expect_false("--lora-model-dir" %in% args())
     expect_identical(after("-p"), prompt)
   }
-  pika <- gen_video(prompt, service = "local-native", model = flex, image = input,
-                    add_img = side, resolution = "480p", persist = FALSE)
+  pika <- withr::with_envvar(c(TEST_SD_MODE = "audio"),
+    gen_video(prompt, service = "local-native", model = flex, image = input,
+              add_img = side, resolution = "480p", persist = FALSE))
   expect_identical(c(after("-W"), after("-H")), c("832", "480"))
   expect_equal(c(pika$video$width, pika$video$height), c(832, 480))
   expect_identical(pika$status_api, "SUCCESS", info = pika$status_msg)
+  expect_true(pika$video$has_audio)
+  audio <- processx::run("ffprobe", c("-v","error","-select_streams","a:0","-show_entries",
+    "stream=codec_name,duration","-of","json",pika$response_value))
+  stream <- jsonlite::fromJSON(audio$stdout, simplifyVector = FALSE)$streams[[1]]
+  expect_identical(stream$codec_name, "aac")
+  expect_lt(abs(as.numeric(stream$duration) - 121/24), 0.04)
   expect_identical(basename(after("--diffusion-model")), "minimax_h3_ref2va_pruned-Q4_K_M.gguf")
   expect_identical(after("--sampling-method"), "lcm")
   expect_identical(after("--steps"), "6")

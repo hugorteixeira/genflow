@@ -226,6 +226,15 @@
   .gen_image_tools()
   files <- normalizePath(runtime$files, mustWork = TRUE)
   bin <- normalizePath(runtime$binary, mustWork = TRUE)
+  if (isTRUE(profile$dwd)) {
+    # Check the local CLI before loading weights. An older DWD engine exposes
+    # only sample(), which discards the joint latent needed for audio.
+    ops <- processx::run(bin, c("-M", "dgl", "--list-builtins"), timeout = min(10, budget()),
+                         cleanup_tree = TRUE, error_on_status = FALSE)
+    if (isTRUE(ops$timeout)) timeout()
+    if (ops$status != 0L || !grepl("pi_h3::sample_dwd", ops$stdout, fixed = TRUE))
+      setup_error("Atualize o motor de áudio e vídeo do π-H3 DWD com install-wan-vulkan.sh pih3-dwd.")
+  }
   work <- tempfile("genflow-video-")
   if (!dir.create(work, mode = "0700")) setup_error("Não foi possível criar a pasta temporária.")
   on.exit(unlink(work, recursive = TRUE), add = TRUE)
@@ -309,13 +318,20 @@
   mp4 <- tempfile("genflow-video-", fileext = ".mp4")
   retained <- FALSE
   on.exit(if (!retained) unlink(mp4), add = TRUE)
-  .gen_video_ffmpeg(c("-xerror", "-i", avi, "-map", "0:v:0", "-an", "-map_metadata", "-1",
-    # A tail trim would discard the requested final keyframe.
-    if (!is.null(a$last_image) && render_frames > frames) c("-vf",
-      sprintf("select='eq(n,round(selected_n*%d/%d))',setpts=N/(%d*TB)", render_frames-1L, frames-1L, fps)),
-    if (render_frames > frames) c("-frames:v", as.character(frames)),
+  # Keep generated audio when the native engine supplies it. Trim both streams
+  # together. With an end keyframe we instead compress the whole time interval.
+  stretch <- !is.null(a$last_image) && render_frames > frames
+  decimal <- function(x) formatC(x, format = "f", digits = 9L, decimal.mark = ".")
+  sound <- c(if (stretch) paste0("atempo=", decimal(render_frames / frames)),
+             paste0("atrim=duration=", decimal(frames / fps)))
+  .gen_video_ffmpeg(c("-xerror", "-i", avi, "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1",
+    if (stretch) c("-vf",
+      sprintf("select='eq(n,round(selected_n*%d/%d))',setpts=N/(%d*TB)", render_frames-1L, frames-1L, fps))
+    else if (render_frames > frames) c("-vf", paste0("trim=end_frame=", frames)),
+    "-af", paste(sound, collapse = ","), "-c:a", "aac", "-b:a", "192k",
     "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4), budget)
   meta <- .gen_video_probe(mp4, "video", budget(), local_output = TRUE)
+  if (isTRUE(profile$dwd) && !isTRUE(meta$has_audio)) invalid()
   decoded <- processx::run("ffprobe", c("-v", "error", "-select_streams", "v:0", "-count_frames",
     "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", mp4), timeout = budget(), error_on_status = FALSE)
   if (decoded$status != 0L || nzchar(decoded$stderr) || trimws(decoded$stdout) != as.character(frames) ||

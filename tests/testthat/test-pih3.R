@@ -63,8 +63,13 @@ test_that("pi-H3 graph keeps the selected adapter, prompt, sampler and decoder t
       expect_match(var("adapter_path"),paste0(steps,"step",if (runtime$profile$dwd) "_dwd","_adapter.safetensors"))
       expect_length(var("first_paths"),0L)
       expect_identical(var("last_paths"),"last.png")
-      expect_identical(any(grepl("vae_decode(refiner, result)",script,fixed=TRUE)),runtime$profile$dwd)
+      expect_identical(any(grepl("vae_decode(refiner, joint.features)",script,fixed=TRUE)),runtime$profile$dwd)
+      expect_identical(any(grepl("result = joint.latents",script,fixed=TRUE)),runtime$profile$dwd)
+      expect_equal(sum(grepl("= (pi_h3::sample_dwd|sample)\\(", script)),1L)
       expect_identical(any(grepl("dit_to_vae_latents",script)),!runtime$profile$dwd)
+      expect_true(any(grepl("audio_vae_decode(",script,fixed=TRUE)))
+      expect_true(any(grepl("audio = waveform",script,fixed=TRUE)))
+      expect_equal(sum(grepl("video::save(",script,fixed=TRUE)),1)
       expect_true(any(grepl("weights_override = adapter_path",script)))
       expect_true(any(grepl("apply_lora",script)))
     }
@@ -85,16 +90,25 @@ test_that("final-frame-only video keeps the last internal frame and never falls 
   weights <- c(genflow:::.gen_native_video_profiles[[id]]$weights, genflow:::.gen_pih3_adapter(c(2,4),TRUE))
   for (name in weights) writeLines("fake",file.path(dir,name))
   writeLines(c("#!/bin/sh","set -eu",
+    "if [ \"$3\" = --list-builtins ]; then echo 'pi_h3::sample_dwd'; exit 0; fi",
     "test -f last.png && test ! -f first.png || exit 10",
     "grep -q '2step_dwd_adapter' pi.dgl",
-    "grep -q 'vae_decode(refiner, result)' pi.dgl",
-    "ffmpeg -nostdin -v error -f lavfi -i color=black:s=864x480:r=24 -vf \"drawbox=c=white:t=fill:enable='eq(n,55)'\" -frames:v 56 -threads 1 video.avi"),bin)
+    "grep -Fq 'vae_decode(refiner, joint.features)' pi.dgl",
+    "grep -Fq 'audio = waveform' pi.dgl",
+    "ffmpeg -nostdin -v error -f lavfi -i color=black:s=864x480:r=24 -f lavfi -i anoisesrc=duration=2.34:seed=15:r=32000 -ac 2 -c:a pcm_f32le -vf \"drawbox=c=white:t=fill:enable='eq(n,55)'\" -frames:v 56 -threads 1 video.avi"),bin)
   Sys.chmod(bin,"0755")
   clip <- gen_video("Rain",service="local-native",model=id,last_image=end,duration_seconds=2L,persist=FALSE)
   expect_identical(clip$status_api, "SUCCESS", info=clip$status_msg)
   expect_equal(clip$video$frames,49)
   expect_equal(clip$video$render_frames,56)
   expect_equal(clip$video$steps,2)
+  expect_true(clip$video$has_audio)
+  audio <- processx::run("ffprobe", c("-v","error","-select_streams","a:0","-show_entries",
+    "stream=codec_name,channels,duration","-of","json",clip$response_value))
+  track <- jsonlite::fromJSON(audio$stdout,simplifyVector=FALSE)$streams[[1L]]
+  expect_identical(track$codec_name,"aac")
+  expect_equal(track$channels,2L)
+  expect_lt(abs(as.numeric(track$duration) - 49/24), 0.05)
   pixel <- file.path(dir,"pixels.gray")
   processx::run("ffmpeg",c("-v","error","-i",clip$response_value,"-vf","scale=1:1",
     "-pix_fmt","gray","-f","rawvideo","-threads","1",pixel))
@@ -103,6 +117,11 @@ test_that("final-frame-only video keeps the last internal frame and never falls 
   expect_gt(levels[49L],245)
   blocked <- gen_video("<lora:custom:1>",service="local-native",model=id,persist=FALSE)
   expect_identical(blocked$error$code,"video_native_setup")
+  # A video-only engine must be identified before a sampling pass is launched.
+  writeLines(c("#!/bin/sh", "test \"$3\" = --list-builtins || exit 11", "echo 'sample'"),bin)
+  old <- gen_video("Rain",service="local-native",model=id,persist=FALSE)
+  expect_identical(old$error$code, "video_native_setup")
+  expect_match(old$error$params$reason, "install-wan-vulkan.sh pih3-dwd", fixed=TRUE)
 })
 
 test_that("Vulkan DWD limits are process-local and device loss is actionable", {
@@ -117,6 +136,7 @@ test_that("Vulkan DWD limits are process-local and device loss is actionable", {
   weights <- c(genflow:::.gen_native_video_profiles[[id]]$weights, genflow:::.gen_pih3_adapter(c(2,4),TRUE))
   for (name in weights) writeLines("fake",file.path(dir,name))
   writeLines(c("#!/bin/sh", "set -eu",
+    "if [ \"$3\" = --list-builtins ]; then echo 'pi_h3::sample_dwd'; exit 0; fi",
     "while [ \"$1\" != --max-vram ]; do shift; done",
     "echo \"$2 ${GGML_VK_MAX_NODES_PER_SUBMIT-unset}\" >> \"$OBSERVED\"",
     "echo 'vk::DeviceLostError' >&2", "exit 1"),bin)

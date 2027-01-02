@@ -1,3 +1,5 @@
-    # The DWD variant returns packed final video features from sample().
+    # One sampling pass supplies both the final AV latent and the refiner input.
+    joint = pi_h3::sample_dwd(initial, sigmas, predict = prediction, method = "euler", rng = rng)
+    result = joint.latents
     refiner = load_vae(adapter_path, family = "minimax_h3", params_backend = "cpu")
-    output = vae_decode(refiner, result)
+    output = vae_decode(refiner, joint.features)

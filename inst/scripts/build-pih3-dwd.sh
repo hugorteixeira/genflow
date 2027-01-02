@@ -41,4 +41,9 @@ if [[ ! -x "$variant/sd-cli" ]]; then
 fi
 devices=$("$variant/sd-cli" --list-devices 2>&1)
 grep -Eiq '^vulkan[0-9]+[[:space:]]' <<< "$devices"
+catalog=$("$variant/sd-cli" -M dgl --list-builtins)
+grep -Fq 'pi_h3::sample_dwd' <<< "$catalog" || {
+  echo "Missing pi-H3 DWD audio/video support in $variant/sd-cli" >&2
+  exit 1
+}
 ln -sfnT "../variants/$name/sd-cli" "$link"

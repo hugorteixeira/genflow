@@ -3,7 +3,11 @@
 ## Local video with Vulkan
 
 The `local-native` service uses [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)
-to generate silent MP4 video. All profiles take a movement prompt.
+to generate MP4 video. All profiles take a movement prompt.
+MiniMax, HyperFlow and Pika H3 Ref2VA and both π-H3 1.5 variants retain
+generated audio as AAC. Describe sounds in the prompt. Wan, FastWan and
+HunyuanVideo produce silent video. Check `video$has_audio` on
+the returned result to determine whether the MP4 includes an audio stream.
 
 | Model ID | Image input | Resolution | FPS | Steps | Installer argument |
 | --- | --- | --- | --- | --- | --- |
@@ -226,7 +230,14 @@ is present, trimming preserves both endpoints by dropping excess interior
 frames. The joint sampler uses the [1.5 schedule](https://github.com/Lakonik/ComfyUI-piFlow/blob/main/docs/piH3.md)
 and the matching adapter as both a projection override and a LoRA.
 DWD uses normalized final video tokens and the adapter's Sol refiner.
-The original H3 VAE still encodes input images. Both profiles export silent video.
+The original H3 VAE still encodes input images. The DWD engine exposes
+the final joint latent and the visual features in a single sampling pass.
+Both profiles decode the audio latent with the H3 audio VAE. Sound follows
+the same time interval as the selected frames.
+
+For an existing DWD setup, rerun the updated `install-wan-vulkan.sh pih3-dwd`
+on the rendering PC. Genflow checks for the `pi_h3::sample_dwd` operation
+before inference. A custom `GENFLOW_SDCPP_DWD_BIN` must also provide it.
 
 DWD is experimental. Check the preview for color changes and streaks around
 moving subjects. Describe each action, the fixed elements of the background

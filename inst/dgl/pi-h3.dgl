@@ -29,7 +29,7 @@ fn main() {
     audio_shape = audio_latent_shape(audio, frames = frames, fps = fps)
     prediction = predictor(model, text, ref_latents = keys, keyframe_indices = indices, audio_length = audio_shape[0], video_sigma_shift = 12, audio_sigma_shift = 3)
 
-    # The joint H3 sampler requires audio noise even for silent output.
+    # The joint H3 sampler carries sound in padded channels after the video.
     # Both schedules start at 1 so the initial video/audio sigma ratio is 1.
     plane = shape[0] * shape[1] * shape[2]
     count = math::product(audio_shape)
@@ -40,8 +40,12 @@ fn main() {
     initial = tensor::concat([noise, tail], axis = 3)
     raw = tensor::vector(schedule, dtype = "f32")
     sigmas = tensor::div(tensor::mul(raw, 12), tensor::affine(raw, scale = 11, offset = 1))
-    result = sample(initial, sigmas, predict = prediction, method = "euler", rng = rng)
     # OUTPUT_STAGE
-    saved = video::save("video.avi", {frames = output, fps_num = fps, fps_den = 1})
+    # At the last step the H3 carrier scale is video_shift / audio_shift.
+    packed_audio = result[:, :, :, shape[3]:]
+    samples = tensor::reshape(packed_audio, [tensor::numel(packed_audio)])
+    audio_latent = tensor::div(tensor::reshape(samples[:count], audio_shape), 4)
+    waveform = audio_vae_decode(audio, audio_latent)
+    saved = video::save("video.avi", {frames = output, fps_num = fps, fps_den = 1}, audio = waveform, trim_audio = true)
     return {output_path = saved}
 }

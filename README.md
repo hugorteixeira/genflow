@@ -1008,7 +1008,10 @@ All three Ref2VA profiles default to 1344 × 768 at 16:9. Pika also offers 832 �
 MiniMax H3 accepts 4–15 seconds and HyperFlow and Pika accept 5–15 seconds.
 [π-H3 1.5](inst/doc/video.md#pi-h3-15) accepts text and optional initial
 and final frames. Choose two or four steps, 480p or 768p and 2–15 seconds.
-The DWD profile uses its own final pixel projection on Vulkan.
+Ref2VA and both π-H3 variants preserve the generated soundtrack in the MP4.
+Check `clip$video$has_audio` for the actual output. To enable sound on a
+previous DWD installation, rebuild its engine with the updated Genflow
+installer and the `pih3-dwd` profile.
 Use `gen_model_routes()` to inspect exact dimensions per aspect ratio.
 Install the engine and selected weights once. Inference
 runs on the selected Vulkan device without contacting a provider.

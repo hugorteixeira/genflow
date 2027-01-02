@@ -22,6 +22,63 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+--- a/src/dgl/bindings/components.cpp
++++ b/src/dgl/bindings/components.cpp
+@@ -253,13 +253,27 @@
+         return tensor_value(sd::Tensor<float>::from_vector(std::move(sigmas)));
+     }
+
+-    Value sample_tensor(Values& args, RunState& state) {
++    static sd::Tensor<float> sample_latents(Values& args, RunState& state, sd::Tensor<float>* features) {
+         const auto rng       = object<RNG>(args, "rng");
+         const auto predictor = object<ops::Predictor>(args, "predict");
+         const auto& input    = float_tensor(args, "start");
+         const auto& sigmas   = ops::sampling_schedule(sigma_tensor(args, "sigmas"));
+-        const auto options   = sigmas.size() == 1 ? ops::SamplingOptions{} : sampling_options(args, state.context);
+-        return tensor_value(ops::sample(input, sigmas, *predictor, rng, options, state.events));
++        auto options         = sigmas.size() == 1 ? ops::SamplingOptions{} : sampling_options(args, state.context);
++        options.pi_h3_features = features;
++        return ops::sample(input, sigmas, *predictor, rng, options, state.events);
++    }
++
++    Value sample_tensor(Values& args, RunState& state) {
++        return tensor_value(sample_latents(args, state, nullptr));
++    }
++
++    Value sample_pi_h3_dwd(Values& args, RunState& state) {
++        sd::Tensor<float> features;
++        auto latents = sample_latents(args, state, &features);
++        if (features.empty())
++            throw std::runtime_error("pi_h3::sample_dwd requires a pi-H3 DWD model and a final zero sigma");
++        return Value::dict({{"latents", tensor_value(std::move(latents))},
++                            {"features", tensor_value(std::move(features))}});
+     }
+
+     Value execute_vae_to_dit_latents(Values& args, RunState&) {
+--- a/src/dgl/bindings/components.h
++++ b/src/dgl/bindings/components.h
+@@ -17,6 +17,7 @@
+     Value denoiser_scalings(Values& args, RunState&);
+     Value make_sigmas(Values& args, RunState&);
+     Value sample_tensor(Values& args, RunState& state);
++    Value sample_pi_h3_dwd(Values& args, RunState& state);
+     Value execute_vae_to_dit_latents(Values& args, RunState&);
+     Value execute_dit_to_vae_latents(Values& args, RunState&);
+     Value execute_add_noise(Values& args, RunState&);
+--- a/src/dgl/bindings/registration.cpp
++++ b/src/dgl/bindings/registration.cpp
+@@ -675,6 +675,11 @@
+             optional("cache", Kind::Dict), optional("observer", Kind::SamplingObserver)};
+         registry["sample"]          = make_operation(sampling_arguments, {Kind::Tensor}, sample_tensor);
+         registry["sample"].sampling = true;
++        registry["pi_h3::sample_dwd"] = make_operation(
++            sampling_arguments,
++            {{Kind::Dict}, {{"latents", {Kind::Tensor}}, {"features", {Kind::Tensor}}}}, sample_pi_h3_dwd);
++        registry["pi_h3::sample_dwd"].sampling     = true;
++        registry["pi_h3::sample_dwd"].log_duration = true;
+         sampling_arguments.insert(sampling_arguments.begin() + 2, required("semantic_sigmas", Kind::Tensor));
+         registry["sefi::sample"]          = make_operation(std::move(sampling_arguments), {Kind::Tensor}, sample_sefi_tensor);
+         registry["sefi::sample"].sampling = true;
 --- a/src/dgl/models/component_sources.cpp
 +++ b/src/dgl/models/component_sources.cpp
 @@ -117,6 +117,10 @@
@@ -91,17 +148,32 @@ SOFTWARE.
              if (solver.prepare_step)
                  solver.prepare_step(step);
  
-@@ -95,6 +98,10 @@
+@@ -95,6 +98,14 @@
          if (options.finish.value_or(false) && !terminal_zero)
              output = parameterization.finish(sigmas.back(), output);
          observation.end(output);
 +        if (!pi_h3_features.empty()) {
 +            LOG_INFO("pi-H3 DWD: final target features %s", sd::tensor_shape_to_string(pi_h3_features.shape()).c_str());
-+            return pi_h3_features;
++            // Old DWD graphs use sample() to request only refiner features.
++            // The AV binding also needs the solver's final joint latent.
++            if (!options.pi_h3_features)
++                return pi_h3_features;
++            *options.pi_h3_features = std::move(pi_h3_features);
 +        }
          return output;
      }
  
+--- a/src/dgl/ops/sampling.h
++++ b/src/dgl/ops/sampling.h
+@@ -34,6 +34,8 @@
+             std::optional<CacheConfig> cache;
+             std::shared_ptr<SamplingObserver> observer;
+             bool batched_cfg = true;
++            // Optional second output, owned by this call to pi_h3::sample_dwd.
++            sd::Tensor<float>* pi_h3_features = nullptr;
+         };
+
+         using SamplePrediction = std::function<sd::guidance::GuiderOutput(const Tensor<float>&, float, int)>;
 --- a/src/model/diffusion/minimax_h3.hpp
 +++ b/src/model/diffusion/minimax_h3.hpp
 @@ -69,6 +69,7 @@

@@ -1,3 +1,9 @@
+# genflow (development version)
+
+- Preserve native H3 audio during MP4 conversion. Standard π-H3 1.5 and
+  DWD decode sound from the same sampling pass as the video. Existing DWD
+  installations need the updated `pih3-dwd` engine.
+
 # genflow 0.0.74
 
 - Catalog updates refresh image and video size controls and audit them before

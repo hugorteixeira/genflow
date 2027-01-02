@@ -1,3 +1,4 @@
+    result = sample(initial, sigmas, predict = prediction, method = "euler", rng = rng)
     video = result[:, :, :shape[2], :shape[3]]
     tiles = tiling(enabled = true, temporal_tiling = false, tile_size_w = 256, tile_size_h = 256, target_overlap = 0.25)
     output = vae_decode(vae, dit_to_vae_latents(vae, video), tiling = tiles)

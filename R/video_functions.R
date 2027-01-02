@@ -130,7 +130,8 @@
 #'   HunyuanVideo I2V requires an image and uses 480p. H3 Ref2VA uses one scene
 #'   and up to eight extra images as ordered references. All three Ref2VA profiles
 #'   default to 768p (1344 x 768 at 16:9). Pika also offers 480p (832 x 480
-#'   at 16:9). H3 preserves the native pixel dimensions. The silent MP4 includes
+#'   at 16:9). H3 preserves the native pixel dimensions. Ref2VA and both
+#'   pi-H3 variants retain generated sound as AAC. The MP4 includes
 #'   the first frame plus 16 frames per second for FastWan or 24 for the other
 #'   models. Native render dimensions align to 32 pixels. Set `GENFLOW_SDCPP_BIN` and
 #'   `GENFLOW_SDCPP_MODELS_DIR` for custom installations.
